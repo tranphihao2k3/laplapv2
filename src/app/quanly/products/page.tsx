@@ -19,6 +19,8 @@ import { createClient } from "@/lib/supabase/client";
 import { buildCategoryTree, findLaptopCategory, findTemplateForCategory, getAncestors, getDescendantIds } from "@/lib/category-tree";
 import { GiftProductPicker, type GiftProductLite } from "@/components/admin/gift-product-picker";
 import { AIPasteBox, type ParseSuggestions, type ParseResult } from "@/components/admin/ai-paste-box";
+import { SpecAutocompleteInput } from "@/components/admin/spec-autocomplete-input";
+import { getSpecSuggestionsForField } from "@/lib/products/spec-suggestions";
 import { Section } from "@/components/ui/section";
 import { ConfirmDeleteDialog } from "@/components/admin/confirm-delete-dialog";
 import {
@@ -498,6 +500,25 @@ export default function ProductsAdminPage() {
   const currentTemplate = specTemplates.find((t) => t.id === specTemplateId);
   const templateFields = currentTemplate?.fields ?? [];
 
+  // Gom giá trị thông số động từ các sản phẩm/biến thể hiện có để gợi ý thêm ngoài danh sách gán cứng
+  const dynamicSpecsByKey = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    const collect = (specs: Record<string, unknown> | null | undefined) => {
+      if (!specs || typeof specs !== "object") return;
+      for (const [k, v] of Object.entries(specs)) {
+        if (typeof v !== "string" || !v.trim()) continue;
+        (map[k] ??= []).push(v.trim());
+      }
+    };
+    for (const p of activeProducts) {
+      collect((p as Product & { specs?: Record<string, unknown> | null }).specs);
+    }
+    for (const v of variants) {
+      collect((v as VariantInput & { specs?: Record<string, unknown> | null }).specs);
+    }
+    return map;
+  }, [activeProducts, variants]);
+
   const brandMap = useMemo(() => new Map(brands.map((b) => [b.id, b.name])), [brands]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
@@ -613,13 +634,26 @@ export default function ProductsAdminPage() {
     [categoryId, specTemplates, categories],
   );
 
-  // Khi mở dialog edit, spec_templates có thể chưa load xong tại thời điểm startEdit chạy.
-  // Effect này theo dõi categoryId + template list → auto chọn template kế thừa nếu user chưa chọn.
+  // Tìm mẫu thông số "Laptop Cũ Like New" làm mặc định khi thêm sản phẩm mới.
+  const findDefaultLikeNewTemplate = (templates: SpecTemplate[]) =>
+    templates.find((t) => /like\s*new/i.test(t.name)) ??
+    templates.find((t) => /laptop/i.test(t.name));
+
+  // Khi mở dialog edit/create, spec_templates có thể chưa load xong tại thời điểm mở.
+  // Effect này theo dõi specTemplates + categoryId → auto chọn template phù hợp nếu user chưa chọn.
   useEffect(() => {
-    if (!open || !categoryId || specTemplateId) return;
+    if (!open || specTemplateId || specTemplates.length === 0) return;
+    if (!editingProduct) {
+      const likeNew = findDefaultLikeNewTemplate(specTemplates);
+      const inherited = categoryId ? findTemplateForCategory(categoryId, specTemplates, categories) : undefined;
+      const target = likeNew ?? inherited;
+      if (target) setSpecTemplateId(target.id);
+      return;
+    }
+    if (!categoryId) return;
     const inherited = findTemplateForCategory(categoryId, specTemplates, categories);
     if (inherited) setSpecTemplateId(inherited.id);
-  }, [open, categoryId, specTemplateId, specTemplates, categories]);
+  }, [open, editingProduct, categoryId, specTemplateId, specTemplates, categories]);
 
   // Biến thể hiện tại (ref) — để effect nạp tồn kho luôn đọc được danh sách mới nhất
   // mà không cần đưa `variants` vào deps (tránh nạp lại mỗi lần user sửa 1 ô).
@@ -824,16 +858,20 @@ export default function ProductsAdminPage() {
     setWarehouseId(warehouses[0]?.id ?? "");
     setVariants([]);
 
-    // ── Default khi tạo mới: prefill "Laptop" + template kế thừa ──
+    // ── Default khi tạo mới: prefill "Laptop" + mẫu thông số "Laptop Cũ Like New" ──
     // Tất cả Section trong dialog đều mở sẵn (defaultOpen) để admin điền
     // thẳng, không phải click mở từng mục.
     const laptopCat = findLaptopCategory(categories);
     if (laptopCat) {
       setCategoryId(laptopCat.id);
-      const inherited = findTemplateForCategory(laptopCat.id, specTemplates, categories);
-      if (inherited) {
-        setSpecTemplateId(inherited.id);
-      }
+    }
+    const likeNewTpl = findDefaultLikeNewTemplate(specTemplates);
+    const inherited = laptopCat
+      ? findTemplateForCategory(laptopCat.id, specTemplates, categories)
+      : undefined;
+    const defaultTpl = likeNewTpl ?? inherited;
+    if (defaultTpl) {
+      setSpecTemplateId(defaultTpl.id);
     }
 
     setDialogOpenNonce((n) => n + 1);
@@ -2125,9 +2163,14 @@ export default function ProductsAdminPage() {
                     {templateFields.map((field) => (
                       <div key={field.key} className="space-y-1">
                         <Label className="text-xs">{field.label ?? field.key}</Label>
-                        <Input
+                        <SpecAutocompleteInput
                           value={specValues[field.key] ?? ""}
-                          onChange={(e) => setSpecValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                          onChange={(val) => setSpecValues((prev) => ({ ...prev, [field.key]: val }))}
+                          suggestions={getSpecSuggestionsForField(
+                            field.key,
+                            field.label,
+                            dynamicSpecsByKey[field.key] ?? [],
+                          )}
                           placeholder={`Nhập ${field.label ?? field.key}`}
                         />
                       </div>

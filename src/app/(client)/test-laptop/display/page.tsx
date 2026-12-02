@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,31 +18,44 @@ const colors = [
 
 export default function DisplayPage() {
   const router = useRouter();
+  const fullscreenRef = useRef<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [currentColorIdx, setCurrentColorIdx] = useState(0);
 
-  const enterFullscreen = () => {
-    const elem = document.documentElement;
-    if (elem.requestFullscreen) {
-      elem.requestFullscreen();
-    }
+  const lockScroll = () => {
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
     document.body.classList.add("display-fullscreen");
-    setIsFullscreen(true);
+  };
+
+  const unlockScroll = () => {
+    document.documentElement.style.overflow = "";
+    document.body.style.overflow = "";
+    document.body.classList.remove("display-fullscreen");
+  };
+
+  const enterFullscreen = () => {
+    lockScroll();
     setCurrentColorIdx(0);
+    setIsFullscreen(true);
+    const target = fullscreenRef.current ?? document.documentElement;
+    if (target.requestFullscreen) {
+      target.requestFullscreen().catch(() => {});
+    }
   };
 
   const exitFullscreen = () => {
-    if (document.exitFullscreen) {
+    if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
-    document.body.classList.remove("display-fullscreen");
+    unlockScroll();
     setIsFullscreen(false);
   };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
-        document.body.classList.remove("display-fullscreen");
+        unlockScroll();
         setIsFullscreen(false);
       }
     };
@@ -50,10 +63,13 @@ export default function DisplayPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isFullscreen) return;
       if (e.key === "Escape") {
+        e.preventDefault();
         exitFullscreen();
       } else if (e.key === "ArrowRight" || e.key === " " || e.key === "Enter") {
+        e.preventDefault();
         setCurrentColorIdx((p) => (p + 1) % colors.length);
       } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
         setCurrentColorIdx((p) => (p - 1 + colors.length) % colors.length);
       }
     };
@@ -63,8 +79,7 @@ export default function DisplayPage() {
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
       window.removeEventListener("keydown", handleKeyDown);
-      // Cleanup khi unmount
-      document.body.classList.remove("display-fullscreen");
+      unlockScroll();
     };
   }, [isFullscreen]);
 
@@ -74,24 +89,26 @@ export default function DisplayPage() {
     }
   };
 
-  if (isFullscreen) {
-    // Chỉ có màu thuần phủ kín — không chữ, không nút, không lớp phủ nào.
-    // Mọi text đều làm nhiễu việc soi điểm chết / dải màu, nên hướng dẫn
-    // (click để đổi màu, Esc để thoát) được ghi ở trang trước khi vào fullscreen.
-    const overlay = (
-      <div
-        className={`fixed inset-0 z-[2147483647] cursor-pointer ${colors[currentColorIdx].color}`}
-        onClick={handleScreenClick}
-      />
-    );
+  const fullscreenNode = (
+    <div
+      ref={fullscreenRef}
+      onClick={handleScreenClick}
+      className={
+        isFullscreen
+          ? `fixed inset-0 z-[2147483647] h-screen w-screen overflow-hidden select-none cursor-pointer ${colors[currentColorIdx].color}`
+          : "pointer-events-none fixed left-0 top-0 h-px w-px overflow-hidden opacity-0"
+      }
+    />
+  );
 
-    // Portal ra thẳng document.body: thoát khỏi mọi header sticky / containing block
-    // của layout (ClientHeader + header test-laptop) để phủ kín toàn màn hình.
-    return typeof document !== "undefined" ? createPortal(overlay, document.body) : overlay;
+  if (isFullscreen) {
+    return typeof document !== "undefined" ? createPortal(fullscreenNode, document.body) : fullscreenNode;
   }
 
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-8">
+    <>
+      {typeof document !== "undefined" ? createPortal(fullscreenNode, document.body) : null}
+      <div className="container mx-auto max-w-3xl px-4 py-8">
       <Button
         variant="ghost"
         className="mb-4"
@@ -153,5 +170,6 @@ export default function DisplayPage() {
         </CardContent>
       </Card>
     </div>
+    </>
   );
 }

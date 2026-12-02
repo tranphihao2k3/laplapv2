@@ -12,12 +12,18 @@ import {
   TrendingUpIcon, BanknoteIcon, ShoppingCartIcon,
   UsersIcon, PackageIcon, AlertTriangleIcon, TruckIcon, AwardIcon,
   WrenchIcon, DollarSignIcon, PercentIcon, ArrowUpRightIcon, ArrowDownRightIcon,
-  ActivityIcon, ZapIcon, TargetIcon,
+  ActivityIcon, ZapIcon, TargetIcon, ChevronDownIcon,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tooltip as UiTooltip,
+  TooltipContent as UiTooltipContent,
+  TooltipProvider as UiTooltipProvider,
+  TooltipTrigger as UiTooltipTrigger,
+} from "@/components/ui/tooltip";
 
 // ==================== Types ====================
 type DailyRevenue = { date: string; revenue: number; orders: number; cancelled: number };
@@ -124,6 +130,43 @@ const formatMoneyShort = (n: number) => {
   if (abs >= 1_000) return (n / 1_000).toFixed(0) + "k";
   return String(Math.round(n));
 };
+
+function formatMoneyCompactText(n: number): { short: string; full: string; isCompact: boolean } {
+  const full = formatMoney(n);
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000_000) {
+    const val = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(n / 1_000_000_000);
+    return { short: `${val} tỷ`, full, isCompact: true };
+  }
+  if (abs >= 100_000_000) {
+    const val = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(n / 1_000_000);
+    return { short: `${val} triệu`, full, isCompact: true };
+  }
+  return { short: full, full, isCompact: false };
+}
+
+function MoneyValue({ value, className }: { value: number; className?: string }) {
+  const { short, full, isCompact } = formatMoneyCompactText(value);
+  if (!isCompact) {
+    return <span className={className}>{full}</span>;
+  }
+  return (
+    <UiTooltip>
+      <UiTooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          title={full}
+          className={`cursor-help underline decoration-dotted decoration-muted-foreground/50 underline-offset-4 ${className ?? ""}`}
+        >
+          {short}
+        </span>
+      </UiTooltipTrigger>
+      <UiTooltipContent>
+        <span className="font-mono font-semibold">{full}</span>
+      </UiTooltipContent>
+    </UiTooltip>
+  );
+}
 const formatNum = (n: number) => new Intl.NumberFormat("vi-VN").format(n);
 const formatPct = (n: number) => n.toFixed(1) + "%";
 
@@ -222,8 +265,8 @@ function StatCard({
   gradient,
 }: {
   title: string;
-  value: string;
-  subtitle?: string;
+  value: React.ReactNode;
+  subtitle?: React.ReactNode;
   icon?: React.ElementType;
   trend?: "up" | "down";
   trendLabel?: string;
@@ -503,7 +546,7 @@ function GroupKPI({ data }: { data: DashboardData }) {
       <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           title="Doanh thu tổng"
-          value={formatMoney(kpi.revenueTotal)}
+          value={<MoneyValue value={kpi.revenueTotal} />}
           subtitle="Lũy kế"
           icon={BanknoteIcon}
           sparkline={advanced.last7Revenue}
@@ -512,8 +555,8 @@ function GroupKPI({ data }: { data: DashboardData }) {
         />
         <StatCard
           title="Hôm nay"
-          value={formatMoney(kpi.revenueToday)}
-          subtitle={`Tuần: ${formatMoneyShort(kpi.revenueThisWeek)}`}
+          value={<MoneyValue value={kpi.revenueToday} />}
+          subtitle={<>Tuần: <MoneyValue value={kpi.revenueThisWeek} /></>}
           icon={TrendingUpIcon}
           sparkline={advanced.last7Revenue}
           sparklineColor={COLORS.primary}
@@ -521,7 +564,7 @@ function GroupKPI({ data }: { data: DashboardData }) {
         <StatCard
           title="Tổng đơn hàng"
           value={formatNum(kpi.totalOrders)}
-          subtitle={`Hôm nay: ${kpi.ordersToday} · TB/đơn ${formatMoneyShort(kpi.aov)}`}
+          subtitle={<>Hôm nay: {kpi.ordersToday} · TB/đơn <MoneyValue value={kpi.aov} /></>}
           icon={ShoppingCartIcon}
           sparkline={advanced.last7Orders}
           sparklineColor={COLORS.sky}
@@ -529,7 +572,7 @@ function GroupKPI({ data }: { data: DashboardData }) {
         />
         <StatCard
           title="Giá trị đơn TB"
-          value={formatMoney(kpi.aov)}
+          value={<MoneyValue value={kpi.aov} />}
           subtitle="AOV"
           icon={TargetIcon}
           sparkline={advanced.last7Aov}
@@ -722,11 +765,11 @@ function GroupPayment({ data }: { data: DashboardData["payment"] }) {
             <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-3">
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Tại quầy (POS)</p>
-                <p className="mt-0.5 text-base font-bold tabular-nums">{formatMoneyShort(data.posRevenue)}</p>
+                <p className="mt-0.5 text-base font-bold tabular-nums"><MoneyValue value={data.posRevenue} /></p>
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Online</p>
-                <p className="mt-0.5 text-base font-bold tabular-nums">{formatMoneyShort(data.onlineRevenue)}</p>
+                <p className="mt-0.5 text-base font-bold tabular-nums"><MoneyValue value={data.onlineRevenue} /></p>
               </div>
             </div>
           </CardContent>
@@ -748,7 +791,7 @@ function GroupPayment({ data }: { data: DashboardData["payment"] }) {
                 <div className="flex items-center gap-2 text-xs sm:text-sm">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
                   <span className="font-medium">{labelPaymentMethod(method)}</span>
-                  <span className="ml-auto font-semibold tabular-nums">{formatMoney(v.amount)}</span>
+                  <span className="ml-auto font-semibold tabular-nums"><MoneyValue value={v.amount} /></span>
                   <span className="w-16 text-right text-xs text-muted-foreground tabular-nums sm:w-20">{formatNum(v.count)} đơn</span>
                   <span className="w-12 text-right text-xs font-medium tabular-nums" style={{ color }}>{pct.toFixed(0)}%</span>
                 </div>
@@ -891,8 +934,8 @@ function GroupInventory({ data }: { data: DashboardData["inventory"] }) {
               <CardTitle className="text-sm sm:text-base">Giá trị nhập</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 p-3 pt-0 text-sm sm:p-5 sm:pt-0">
-              <Row label="Tháng này (inventory)" value={<span className="font-semibold tabular-nums">{formatMoneyShort(data.monthlyImportValue)}</span>} />
-              <Row label="Tháng này (PO)" value={<span className="font-semibold tabular-nums">{formatMoneyShort(data.monthlyPurchaseValue)}</span>} />
+              <Row label="Tháng này (inventory)" value={<span className="font-semibold tabular-nums"><MoneyValue value={data.monthlyImportValue} /></span>} />
+              <Row label="Tháng này (PO)" value={<span className="font-semibold tabular-nums"><MoneyValue value={data.monthlyPurchaseValue} /></span>} />
               <Row label="Đơn nhập đang chờ" value={<span className="font-semibold tabular-nums text-amber-600">{formatNum(data.pendingPOCount)}</span>} />
               <div className="mt-2 grid grid-cols-2 gap-2 border-t pt-2 text-xs">
                 <div><p className="text-muted-foreground">Kho</p><p className="font-semibold tabular-nums">{formatNum(data.totalWarehouses)}</p></div>
@@ -908,7 +951,7 @@ function GroupInventory({ data }: { data: DashboardData["inventory"] }) {
   );
 }
 
-function MiniKpi({ label, value, icon: Icon, color }: { label: string; value: string; icon: React.ElementType; color: string }) {
+function MiniKpi({ label, value, icon: Icon, color }: { label: string; value: React.ReactNode; icon: React.ElementType; color: string }) {
   return (
     <Card className="relative overflow-hidden">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-1" style={{ backgroundColor: color }} />
@@ -973,7 +1016,7 @@ function GroupCustomer({ data, funnel }: { data: DashboardData["customer"]; funn
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ backgroundColor: tierColor(c.tier) }}>{i + 1}</span>
                       <span className="truncate font-medium">{c.name}</span>
                       <Badge variant="outline" className="text-[10px] capitalize">{labelTier(c.tier)}</Badge>
-                      <span className="ml-auto font-semibold tabular-nums">{formatMoneyShort(c.total)}</span>
+                      <span className="ml-auto font-semibold tabular-nums"><MoneyValue value={c.total} /></span>
                       <span className="w-14 text-right text-muted-foreground tabular-nums">{c.orders} đơn</span>
                     </div>
                   ))}
@@ -1093,7 +1136,7 @@ function GroupPOS({ data, funnel }: { data: DashboardData["pos"]; funnel: Dashbo
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <MiniKpi label="Ca đang mở" value={formatNum(data.openSessions)} icon={DollarSignIcon} color={COLORS.emerald} />
             <MiniKpi label="Ca chênh lệch" value={formatNum(data.diffCashSessions)} icon={AlertTriangleIcon} color={COLORS.rose} />
-            <MiniKpi label="Tổng chênh" value={formatMoneyShort(data.totalDiffCash)} icon={PercentIcon} color={COLORS.amber} />
+            <MiniKpi label="Tổng chênh" value={<MoneyValue value={data.totalDiffCash} />} icon={PercentIcon} color={COLORS.amber} />
           </div>
           <Card>
             <CardHeader className="p-3 pb-2 sm:p-5 sm:pb-3">
@@ -1138,7 +1181,7 @@ function GroupPOS({ data, funnel }: { data: DashboardData["pos"]; funnel: Dashbo
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{i + 1}</span>
                     <span className="truncate font-medium">{s.name}</span>
                     <span className="ml-auto text-muted-foreground tabular-nums">{s.orders} đơn</span>
-                    <span className="w-20 text-right font-semibold tabular-nums">{formatMoneyShort(s.revenue)}</span>
+                    <span className="w-24 text-right font-semibold tabular-nums"><MoneyValue value={s.revenue} /></span>
                     <span className="w-12 text-right text-xs text-muted-foreground tabular-nums">{((s.revenue / max) * 100).toFixed(0)}%</span>
                   </div>
                 ))}
@@ -1196,11 +1239,15 @@ function ComparisonSection({ data }: { data: DashboardData }) {
                 <div className="mt-1 flex justify-between text-xs">
                   <div>
                     <p className="text-muted-foreground">Tuần trước</p>
-                    <p className="font-semibold tabular-nums">{fmt(it.prev)}</p>
+                    <p className="font-semibold tabular-nums">
+                      {it.unit === "money" ? <MoneyValue value={it.prev} /> : fmt(it.prev)}
+                    </p>
                   </div>
                   <div className="text-right">
                     <p className="text-muted-foreground">Tuần này</p>
-                    <p className="font-bold tabular-nums">{fmt(it.curr)}</p>
+                    <p className="font-bold tabular-nums">
+                      {it.unit === "money" ? <MoneyValue value={it.curr} /> : fmt(it.curr)}
+                    </p>
                   </div>
                 </div>
               </CardContent>
@@ -1241,6 +1288,43 @@ function StatusByDayChart({ data }: { data: DashboardData["advanced"]["statusByD
 }
 
 // ==================== MAIN EXPORT ====================
+function CollapsibleSection({
+  title,
+  subtitle,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <div className="rounded-xl border bg-card/50">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 rounded-xl"
+      >
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{title}</p>
+          {subtitle ? <p className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          {open ? "Thu gọn" : "Xem chi tiết"}
+          <ChevronDownIcon
+            className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </span>
+      </button>
+      {open ? <div className="border-t p-3 sm:p-4 space-y-6">{children}</div> : null}
+    </div>
+  );
+}
+
 export function DashboardContent() {
   const q = useQuery({
     queryKey: ["dashboard-stats-v3"],
@@ -1255,7 +1339,8 @@ export function DashboardContent() {
   const data = q.data;
 
   return (
-    <Tabs defaultValue="all" className="space-y-4 sm:space-y-6">
+    <UiTooltipProvider delayDuration={150}>
+      <Tabs defaultValue="all" className="space-y-4 sm:space-y-6">
       <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TabsList className="w-max">
           <TabsTrigger value="all">Tất cả</TabsTrigger>
@@ -1271,16 +1356,56 @@ export function DashboardContent() {
       </div>
 
       <TabsContent value="all" className="mt-0 space-y-6 sm:space-y-8">
+        {/* Nhóm cốt lõi luôn hiển thị */}
         <GroupKPI data={data} />
-        <ComparisonSection data={data} />
         <GroupRevenue data={data.revenue} />
-        <GroupPayment data={data.payment} />
-        <StatusByDayChart data={data.advanced.statusByDay} />
         <GroupProduct data={data.product} />
-        <GroupInventory data={data.inventory} />
-        <GroupCustomer data={data.customer} funnel={data.advanced.funnel} />
-        <GroupAfterSale data={data.afterSale} />
-        <GroupPOS data={data.pos} funnel={data.advanced.funnel} />
+
+        {/* Các nhóm ít xem hơn — thu gọn mặc định, bấm để mở */}
+        <div className="space-y-3">
+          <CollapsibleSection
+            title="So sánh tuần & Trạng thái đơn theo ngày"
+            subtitle="Tuần này vs tuần trước, phân bổ trạng thái đơn 7 ngày"
+          >
+            <ComparisonSection data={data} />
+            <StatusByDayChart data={data.advanced.statusByDay} />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Thanh toán & Kênh bán hàng"
+            subtitle="Tiền mặt / chuyển khoản / thẻ, POS vs Online"
+          >
+            <GroupPayment data={data.payment} />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Kho vận & Nhập xuất (14 ngày)"
+            subtitle="Dòng chảy kho, giá trị nhập hàng"
+          >
+            <GroupInventory data={data.inventory} />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Khách hàng & Hạng thành viên"
+            subtitle="Phân bổ hạng, Top VIP, phễu chuyển đổi đơn"
+          >
+            <GroupCustomer data={data.customer} funnel={data.advanced.funnel} />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Hậu mãi (Sửa chữa · Bảo hành · Thu cũ)"
+            subtitle="Thời gian sửa TB, trạng thái phiếu sửa, bảo hành & thu cũ"
+          >
+            <GroupAfterSale data={data.afterSale} />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Ca bán & Doanh thu nhân viên"
+            subtitle="Ca POS đang mở, top doanh thu theo nhân viên"
+          >
+            <GroupPOS data={data.pos} funnel={data.advanced.funnel} />
+          </CollapsibleSection>
+        </div>
       </TabsContent>
 
       <TabsContent value="kpi" className="mt-0 space-y-6">
@@ -1317,5 +1442,6 @@ export function DashboardContent() {
         <GroupPOS data={data.pos} funnel={data.advanced.funnel} />
       </TabsContent>
     </Tabs>
+    </UiTooltipProvider>
   );
 }

@@ -26,7 +26,7 @@ export function useUrlFilters(): {
   useEffect(() => {
     const next: ProductFilterValue = {
       search: sp.get("search") ?? "",
-      status: (sp.get("status") as ProductFilterValue["status"]) || "",
+      status: (sp.get("status") as ProductFilterValue["status"]) || "active",
       brandId: sp.get("brand_id") ?? "",
       categoryId: sp.get("category_id") ?? "",
       sort: (sp.get("sort") as ProductFilterValue["sort"]) || "created_at:desc",

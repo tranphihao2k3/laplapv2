@@ -37,7 +37,7 @@ export type ProductFilterValue = {
 
 export const EMPTY_FILTER: ProductFilterValue = {
   search: "",
-  status: "",
+  status: "active",
   brandId: "",
   categoryId: "",
   sort: "created_at:desc",

@@ -4,87 +4,126 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { RotateCcw, ArrowLeft, Volume2, VolumeX } from "lucide-react";
+import {
+  RotateCcw,
+  ArrowLeft,
+  Volume2,
+  VolumeX,
+  AlertTriangle,
+  Keyboard as KeyboardIcon,
+  CheckCircle2,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// ---- Web Audio: tạo tiếng "click" cơ học khi bấm phím ----
-// Không dùng file âm thanh, sinh hoàn toàn bằng oscillator + noise burst.
-type SoundProfile = "mechanical" | "soft" | "typewriter";
+// ---- Web Audio: âm thanh bàn phím tối ưu (tái sử dụng noise buffer, không cấp phát lại mỗi lần bấm) ----
+type SoundProfile = "thock" | "clicky" | "soft" | "typewriter";
+
+const VN_IME_CHAR_RE =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+function buildNoiseBuffer(ctx: AudioContext, durationSec: number, decay: number): AudioBuffer {
+  const len = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * decay));
+  }
+  return buffer;
+}
 
 function createKeyClickSound(
   ctx: AudioContext,
+  noiseBuf: AudioBuffer,
   profile: SoundProfile,
   volume: number,
+  isKeyUp = false,
 ) {
   const now = ctx.currentTime;
-  const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(volume, now);
-  masterGain.connect(ctx.destination);
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(isKeyUp ? volume * 0.35 : volume, now);
+  master.connect(ctx.destination);
 
-  if (profile === "mechanical") {
-    // Tiếng click cơ học: noise burst ngắn + transient sắc
-    const bufSize = ctx.sampleRate * 0.04;
-    const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.15));
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.9, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-    noise.connect(noiseGain);
-    noiseGain.connect(masterGain);
-    noise.start(now);
-    noise.stop(now + 0.04);
-
-    // Transient "tick" dùng oscillator pendek
+  if (profile === "thock") {
+    // Tiếng "thock" trầm ấm (PBT keycap + switch êm)
     const osc = ctx.createOscillator();
-    osc.type = "square";
-    osc.frequency.setValueAtTime(1800, now);
-    osc.frequency.exponentialRampToValueAtTime(400, now + 0.015);
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(isKeyUp ? 190 : 145, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.042);
     const oscGain = ctx.createGain();
-    oscGain.gain.setValueAtTime(0.4, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+    oscGain.gain.setValueAtTime(0.85, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
     osc.connect(oscGain);
-    oscGain.connect(masterGain);
+    oscGain.connect(master);
     osc.start(now);
-    osc.stop(now + 0.02);
+    osc.stop(now + 0.046);
 
-  } else if (profile === "soft") {
-    // Tiếng bấm nhẹ (membrane / scissor switch)
-    const bufSize = ctx.sampleRate * 0.025;
-    const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.2));
-    }
     const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.5, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(3000, now);
-    noise.connect(filter);
-    filter.connect(noiseGain);
-    noiseGain.connect(masterGain);
+    noise.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(isKeyUp ? 1100 : 850, now);
+    bp.Q.setValueAtTime(1.4, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.45, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(master);
+    noise.start(now);
+    noise.stop(now + 0.03);
+  } else if (profile === "clicky") {
+    // Tiếng Blue Switch giòn, sắc nét
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(1800, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.65, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+    noise.connect(hp);
+    hp.connect(nGain);
+    nGain.connect(master);
     noise.start(now);
     noise.stop(now + 0.025);
 
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(isKeyUp ? 2200 : 2800, now);
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.016);
+    const oscGain = ctx.createGain();
+    oscGain.gain.setValueAtTime(0.5, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+    osc.connect(oscGain);
+    oscGain.connect(master);
+    osc.start(now);
+    osc.stop(now + 0.02);
+  } else if (profile === "soft") {
+    // Tiếng phím laptop (scissor / membrane) nhẹ nhàng
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(2400, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.42, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+    noise.connect(lp);
+    lp.connect(nGain);
+    nGain.connect(master);
+    noise.start(now);
+    noise.stop(now + 0.022);
   } else {
-    // Typewriter: click sắc + tiếng "ding" nhẹ
+    // Typewriter cổ điển
     const osc = ctx.createOscillator();
     osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(2200, now);
-    osc.frequency.exponentialRampToValueAtTime(300, now + 0.03);
+    osc.frequency.setValueAtTime(isKeyUp ? 1400 : 1900, now);
+    osc.frequency.exponentialRampToValueAtTime(280, now + 0.026);
     const oscGain = ctx.createGain();
-    oscGain.gain.setValueAtTime(0.7, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+    oscGain.gain.setValueAtTime(0.45, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
     osc.connect(oscGain);
-    oscGain.connect(masterGain);
+    oscGain.connect(master);
     osc.start(now);
     osc.stop(now + 0.03);
   }
@@ -94,13 +133,9 @@ function createKeyClickSound(
 type Key = {
   code: string;
   label: string;
-  /** class chiều rộng, mặc định w-11 */
   width?: string;
-  /** ô trống để căn hàng (không phải phím thật) */
   spacer?: boolean;
-  /** phím không phát sự kiện keydown (vd Fn) → không tính vào tổng */
   noCount?: boolean;
-  /** class phụ (vd chữ nhỏ) */
   extra?: string;
 };
 
@@ -108,11 +143,8 @@ type KbSection = Key[][];
 type KbLayout = {
   id: string;
   name: string;
-  /** khối phím chính */
   main: KbSection;
-  /** cụm phím điều hướng (giữa) — full-size */
   nav?: KbSection;
-  /** cụm phím số (phải) — full-size */
   numpad?: KbSection;
 };
 
@@ -263,37 +295,51 @@ export default function KeyboardPage() {
   const [layoutId, setLayoutId] = useState<string>("full");
   const [pressedKeys, setPressedKeys] = useState<Set<string>>(new Set());
   const [activeKeys, setActiveKeys] = useState<Set<string>>(new Set());
+  const [lastEvent, setLastEvent] = useState<{ code: string; key: string } | null>(null);
+  const [imeDetected, setImeDetected] = useState(false);
 
   // --- Âm thanh ---
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [soundProfile, setSoundProfile] = useState<SoundProfile>("mechanical");
-  const [soundVolume, setSoundVolume] = useState(0.7);
+  const [soundProfile, setSoundProfile] = useState<SoundProfile>("thock");
+  const [soundVolume, setSoundVolume] = useState(0.75);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const noiseBufRef = useRef<AudioBuffer | null>(null);
+  const lastLetterTsRef = useRef<number>(0);
 
   const getAudioCtx = useCallback(() => {
     if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
-      audioCtxRef.current = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      audioCtxRef.current = ctx;
+      noiseBufRef.current = buildNoiseBuffer(ctx, 0.045, 0.16);
     }
-    // Resume nếu bị suspended (policy autoplay)
     if (audioCtxRef.current.state === "suspended") {
       void audioCtxRef.current.resume();
     }
-    return audioCtxRef.current;
+    if (!noiseBufRef.current) {
+      noiseBufRef.current = buildNoiseBuffer(audioCtxRef.current, 0.045, 0.16);
+    }
+    return { ctx: audioCtxRef.current, noiseBuf: noiseBufRef.current };
   }, []);
 
-  const playKeySound = useCallback(() => {
-    if (!soundEnabled) return;
-    try {
-      const ctx = getAudioCtx();
-      createKeyClickSound(ctx, soundProfile, soundVolume);
-    } catch {
-      // Bỏ qua lỗi AudioContext (một số trình duyệt block autoplay)
-    }
-  }, [soundEnabled, soundProfile, soundVolume, getAudioCtx]);
+  const playKeySound = useCallback(
+    (isKeyUp = false) => {
+      if (!soundEnabled) return;
+      try {
+        const { ctx, noiseBuf } = getAudioCtx();
+        createKeyClickSound(ctx, noiseBuf, soundProfile, soundVolume, isKeyUp);
+      } catch {
+        // Bỏ qua lỗi AudioContext nếu trình duyệt chưa cho phép
+      }
+    },
+    [soundEnabled, soundProfile, soundVolume, getAudioCtx],
+  );
 
   useEffect(() => {
     return () => {
-      audioCtxRef.current?.close();
+      void audioCtxRef.current?.close();
     };
   }, []);
 
@@ -311,7 +357,6 @@ export default function KeyboardPage() {
     if (!wrap || !board) return;
     const recompute = () => {
       const available = wrap.clientWidth;
-      // scrollWidth/scrollHeight KHÔNG bị transform:scale ảnh hưởng → luôn là kích thước tự nhiên.
       const naturalW = board.scrollWidth;
       const naturalH = board.scrollHeight;
       if (!naturalW) return;
@@ -320,7 +365,6 @@ export default function KeyboardPage() {
       setBoardHeight(naturalH * next);
     };
     recompute();
-    // Theo dõi cả wrap (đổi bề ngang) lẫn board (font/layout ổn định muộn) để đo lại.
     const ro = new ResizeObserver(recompute);
     ro.observe(wrap);
     ro.observe(board);
@@ -330,28 +374,95 @@ export default function KeyboardPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
-      const code = e.code || e.key;
-      // Chỉ phát âm thanh khi phím được bấm lần đầu (không repeat)
-      if (!e.repeat) {
-        playKeySound();
+      e.stopPropagation();
+
+      // Phát hiện bộ gõ tiếng Việt (Unikey / EVKey / IME)
+      const now = performance.now();
+      const isComposition =
+        e.isComposing ||
+        e.key === "Process" ||
+        e.keyCode === 229 ||
+        VN_IME_CHAR_RE.test(e.key);
+
+      // Unikey hay tự bắn Backspace ảo (keyCode=8, code="" hoặc ngay sau phím chữ <15ms)
+      const isSyntheticBackspace =
+        (e.key === "Backspace" && !e.code) ||
+        (e.code === "Backspace" && now - lastLetterTsRef.current < 12);
+
+      if (isComposition || isSyntheticBackspace) {
+        setImeDetected(true);
+        if (isComposition || !e.code) return;
       }
-      setPressedKeys((prev) => new Set(prev).add(code));
-      setActiveKeys((prev) => new Set(prev).add(code));
+
+      const code = e.code;
+      if (!code) return;
+
+      if (/^Key[A-Z]$/.test(code)) {
+        lastLetterTsRef.current = now;
+      }
+
+      if (!e.repeat) {
+        playKeySound(false);
+        setLastEvent({ code, key: e.key });
+      }
+
+      setPressedKeys((prev) => {
+        if (prev.has(code)) return prev;
+        const next = new Set(prev);
+        next.add(code);
+        return next;
+      });
+      setActiveKeys((prev) => {
+        if (prev.has(code)) return prev;
+        const next = new Set(prev);
+        next.add(code);
+        return next;
+      });
     };
+
     const handleKeyUp = (e: KeyboardEvent) => {
       e.preventDefault();
-      const code = e.code || e.key;
+      e.stopPropagation();
+
+      const code = e.code;
+      if (!code) return;
+
+      // Một số phím như PrintScreen trên Windows chỉ bắn keyup mà không bắn keydown
+      setPressedKeys((prev) => {
+        if (prev.has(code)) return prev;
+        playKeySound(false);
+        setLastEvent({ code, key: e.key });
+        const next = new Set(prev);
+        next.add(code);
+        return next;
+      });
+
       setActiveKeys((prev) => {
+        if (!prev.has(code)) return prev;
         const next = new Set(prev);
         next.delete(code);
         return next;
       });
     };
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
+
+    const clearActive = () => {
+      setActiveKeys((prev) => (prev.size === 0 ? prev : new Set()));
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) clearActive();
+    };
+
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    window.addEventListener("keyup", handleKeyUp, { capture: true });
+    window.addEventListener("blur", clearActive);
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("keydown", handleKeyDown, { capture: true });
+      window.removeEventListener("keyup", handleKeyUp, { capture: true });
+      window.removeEventListener("blur", clearActive);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [playKeySound]);
 
@@ -362,10 +473,13 @@ export default function KeyboardPage() {
     () => codes.filter((c) => pressedKeys.has(c)).length,
     [codes, pressedKeys],
   );
+  const allPassed = totalKeys > 0 && pressedCount === totalKeys;
 
   const resetKeyboard = () => {
     setPressedKeys(new Set());
     setActiveKeys(new Set());
+    setLastEvent(null);
+    setImeDetected(false);
   };
 
   const renderKey = (key: Key, idx: number) => {
@@ -376,14 +490,19 @@ export default function KeyboardPage() {
     const isActive = activeKeys.has(key.code);
 
     let bgClass = "bg-white border-zinc-200 text-zinc-800";
-    if (isPressed) bgClass = "bg-emerald-600 border-emerald-600 text-white shadow-[0_0_0_2px_rgba(16,185,129,0.25)]";
-    if (isActive) bgClass = "bg-zinc-800 border-zinc-800 text-white scale-95 shadow-inner";
+    if (isPressed) {
+      bgClass =
+        "bg-emerald-600 border-emerald-600 text-white shadow-[0_0_0_2px_rgba(16,185,129,0.25)]";
+    }
+    if (isActive) {
+      bgClass = "bg-zinc-900 border-zinc-900 text-white scale-95 shadow-inner";
+    }
 
     return (
       <div
         key={key.code}
         className={cn(
-          "flex h-11 shrink-0 items-center justify-center rounded-md border font-semibold shadow-sm transform-gpu transition-all duration-100 ease-out",
+          "flex h-11 shrink-0 items-center justify-center rounded-md border font-semibold shadow-sm transform-gpu transition-all duration-75 ease-out",
           key.width ?? "w-11",
           key.extra ?? "text-xs",
           bgClass,
@@ -413,49 +532,115 @@ export default function KeyboardPage() {
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Test Bàn phím</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <KeyboardIcon className="h-5 w-5" />
+              Test Bàn phím
+            </CardTitle>
             <CardDescription>
               Bấm các phím trên bàn phím vật lý để kiểm tra. Phím hoạt động tốt sẽ đổi màu xanh.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="text-sm font-semibold whitespace-nowrap">
-              Đã bấm: {pressedCount}/{totalKeys} phím
+            <div className="rounded-lg border bg-muted/50 px-3 py-1.5 text-sm font-semibold whitespace-nowrap tabular-nums">
+              Đã bấm:{" "}
+              <span className={cn(allPassed ? "text-emerald-600" : "text-foreground")}>
+                {pressedCount}/{totalKeys}
+              </span>{" "}
+              phím
             </div>
             <Button variant="outline" size="sm" onClick={resetKeyboard}>
               <RotateCcw className="mr-2 h-4 w-4" /> Reset
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="space-y-5">
-          {/* Bộ chọn layout */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground">Kiểu bàn phím:</span>
-            <div className="inline-flex rounded-lg border bg-muted p-1">
-              {LAYOUTS.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => {
-                    setLayoutId(l.id);
-                    resetKeyboard();
-                  }}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-sm font-medium transition-all",
-                    layoutId === l.id
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {l.name}
-                </button>
-              ))}
+        <CardContent className="space-y-4">
+          {/* Cảnh báo Unikey / Bộ gõ tiếng Việt */}
+          <div
+            className={cn(
+              "flex items-start gap-3 rounded-xl border p-3.5 text-xs sm:text-sm transition-colors",
+              imeDetected
+                ? "border-rose-300 bg-rose-50 text-rose-900"
+                : "border-amber-200 bg-amber-50/80 text-amber-900",
+            )}
+          >
+            <AlertTriangle
+              className={cn(
+                "mt-0.5 h-4 w-4 shrink-0",
+                imeDetected ? "text-rose-600 animate-pulse" : "text-amber-600",
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">
+                {imeDetected
+                  ? "Phát hiện Unikey / Bộ gõ tiếng Việt đang bật!"
+                  : "Lưu ý trước khi test: Tắt Unikey / chuyển sang Tiếng Anh (EN)"}
+              </p>
+              <p className="mt-0.5 text-xs opacity-85">
+                {imeDetected
+                  ? "Bộ gõ tiếng Việt đang can thiệp phím (gây tự nhảy Backspace hoặc sai mã phím). Hãy nhấn Ctrl + Shift hoặc Alt + Z để tắt Unikey rồi bấm Reset để test lại chính xác."
+                  : "Nếu đang bật Unikey/EVKey ở chế độ gõ Tiếng Việt (V), các phím chữ có dấu có thể tự sinh phím Backspace ảo hoặc lệch phím."}
+              </p>
+            </div>
+            {imeDetected && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setImeDetected(false)}
+                className="h-7 shrink-0 border-rose-300 bg-white px-2.5 text-xs text-rose-700 hover:bg-rose-100"
+              >
+                Đã tắt
+              </Button>
+            )}
+          </div>
+
+          {allPassed && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              Hoàn tất! Tất cả {totalKeys}/{totalKeys} phím đều hoạt động tốt.
+            </div>
+          )}
+
+          {/* Bộ chọn layout + live info */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted-foreground">Kiểu bàn phím:</span>
+              <div className="inline-flex rounded-lg border bg-muted p-1">
+                {LAYOUTS.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => {
+                      setLayoutId(l.id);
+                      resetKeyboard();
+                    }}
+                    className={cn(
+                      "rounded-md px-3 py-1.5 text-sm font-medium transition-all",
+                      layoutId === l.id
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {l.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="rounded-md border bg-muted/40 px-2.5 py-1 font-mono">
+                Đang giữ: <strong className="text-foreground">{activeKeys.size}</strong> phím
+              </span>
+              {lastEvent && (
+                <span className="rounded-md border bg-muted/40 px-2.5 py-1 font-mono">
+                  Vừa bấm: <strong className="text-foreground">{lastEvent.code}</strong>
+                </span>
+              )}
             </div>
           </div>
 
           {/* Điều khiển âm thanh */}
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-            {/* Toggle bật/tắt */}
             <button
               type="button"
               onClick={() => setSoundEnabled((v) => !v)}
@@ -466,38 +651,47 @@ export default function KeyboardPage() {
                   : "border-zinc-200 bg-white text-zinc-500 hover:border-zinc-400",
               )}
             >
-              {soundEnabled ? (
-                <Volume2 className="h-4 w-4" />
-              ) : (
-                <VolumeX className="h-4 w-4" />
-              )}
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
               {soundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt"}
             </button>
 
-            {/* Chọn kiểu tiếng */}
             {soundEnabled && (
               <>
-                <div className="inline-flex rounded-lg border bg-white p-0.5 text-xs">
-                  {(["mechanical", "soft", "typewriter"] as SoundProfile[]).map((p) => (
+                <div className="inline-flex flex-wrap rounded-lg border bg-white p-0.5 text-xs">
+                  {(
+                    [
+                      { id: "thock", label: "🎧 Cơ êm (Thock)" },
+                      { id: "clicky", label: "⚡ Blue Switch" },
+                      { id: "soft", label: "🤫 Phím Laptop" },
+                      { id: "typewriter", label: "🖨 Máy đánh chữ" },
+                    ] as Array<{ id: SoundProfile; label: string }>
+                  ).map((p) => (
                     <button
-                      key={p}
+                      key={p.id}
                       type="button"
-                      onClick={() => setSoundProfile(p)}
+                      onClick={() => {
+                        setSoundProfile(p.id);
+                        try {
+                          const { ctx, noiseBuf } = getAudioCtx();
+                          createKeyClickSound(ctx, noiseBuf, p.id, soundVolume, false);
+                        } catch {
+                          // ignore
+                        }
+                      }}
                       className={cn(
                         "rounded-md px-2.5 py-1.5 font-medium transition-all",
-                        soundProfile === p
+                        soundProfile === p.id
                           ? "bg-zinc-900 text-white shadow-sm"
                           : "text-zinc-500 hover:text-zinc-800",
                       )}
                     >
-                      {p === "mechanical" ? "⚙ Cơ học" : p === "soft" ? "🤫 Nhẹ" : "🖨 Typewriter"}
+                      {p.label}
                     </button>
                   ))}
                 </div>
 
-                {/* Volume slider */}
-                <div className="flex items-center gap-2 ml-auto">
-                  <Volume2 className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+                <div className="ml-auto flex items-center gap-2">
+                  <Volume2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                   <input
                     type="range"
                     min="0.1"
@@ -507,7 +701,7 @@ export default function KeyboardPage() {
                     onChange={(e) => setSoundVolume(parseFloat(e.target.value))}
                     className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-zinc-200 accent-zinc-900"
                   />
-                  <span className="text-xs text-zinc-500 w-8 text-right">
+                  <span className="w-8 text-right text-xs text-zinc-500">
                     {Math.round(soundVolume * 100)}%
                   </span>
                 </div>
@@ -524,14 +718,12 @@ export default function KeyboardPage() {
                 className="w-max origin-top select-none transition-transform duration-150"
               >
                 {layout.numpad || layout.nav ? (
-                  // Full-size: 3 khối main | nav | numpad
                   <div className="flex items-start justify-center gap-4">
                     {renderSection(layout.main, "main")}
                     {layout.nav && <div className="pt-[3.375rem]">{renderSection(layout.nav, "nav")}</div>}
                     {layout.numpad && renderSection(layout.numpad, "numpad")}
                   </div>
                 ) : (
-                  // MacBook: chỉ khối main
                   <div className="mx-auto max-w-fit">{renderSection(layout.main, "main")}</div>
                 )}
               </div>
@@ -544,7 +736,7 @@ export default function KeyboardPage() {
               <span>Chưa bấm</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="h-4 w-4 rounded bg-zinc-800" />
+              <div className="h-4 w-4 rounded bg-zinc-900" />
               <span>Đang đè</span>
             </div>
             <div className="flex items-center gap-1.5">

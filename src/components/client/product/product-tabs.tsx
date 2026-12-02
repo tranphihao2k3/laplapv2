@@ -42,7 +42,7 @@ export function ProductTabs({ hasSpecs, description, specs, policy }: Props) {
       {/* Sentinel — invisible div above tabs, used to detect "tab header out of view" */}
       <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
 
-      <Tabs defaultValue="description" className="w-full">
+      <Tabs defaultValue={hasSpecs ? "specs" : "description"} className="w-full">
         {/* Sticky wrapper chỉ active khi stuck=true trên mobile */}
         <div
           className={

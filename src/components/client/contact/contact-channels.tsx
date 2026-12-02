@@ -39,35 +39,71 @@ const ACCENT_BY_TYPE: Record<string, string> = {
   other: "bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-950/40 dark:text-slate-300 dark:border-slate-800",
 };
 
-export function ContactChannels() {
-  const { settings, isLoading } = useStoreSettings();
+type InitialStoreProp = {
+  phone?: string;
+  hotline?: string;
+  email?: string;
+  contact_channels?: Array<{
+    icon: string;
+    label: string;
+    value: string;
+    link?: string;
+    type: "phone" | "zalo" | "email" | "messenger" | "telegram" | "other";
+  }>;
+};
 
-  // Use dynamic contact_channels if available, otherwise fall back to phone/hotline/email
-  const channels = settings?.contact_channels ?? [
-    {
-      icon: "phone",
-      label: "Hotline bán hàng",
-      value: settings?.phone ?? "1900 1234",
-      type: "phone" as const,
-    },
-    {
-      icon: "headphones",
-      label: "Hỗ trợ kỹ thuật",
-      value: settings?.hotline ?? settings?.phone ?? "1900 1234",
-      type: "phone" as const,
-    },
-    {
-      icon: "message-circle",
-      label: "Zalo / WhatsApp",
-      value: settings?.hotline ?? settings?.phone ?? "0901 234 567",
-      type: "zalo" as const,
-    },
-    {
-      icon: "mail",
-      label: "Email",
-      value: settings?.email ?? "info@laplap.vn",
-      type: "email" as const,
-    },
+export function ContactChannels({ initialStore }: { initialStore?: InitialStoreProp }) {
+  const { settings, isLoading: rawLoading } = useStoreSettings();
+  const isLoading = !initialStore && rawLoading;
+
+  const phone = settings?.phone || initialStore?.phone || "";
+  const hotline = settings?.hotline || initialStore?.hotline || phone;
+  const email = settings?.email || initialStore?.email || "";
+  const configuredChannels =
+    settings?.contact_channels && settings.contact_channels.length > 0
+      ? settings.contact_channels
+      : initialStore?.contact_channels && initialStore.contact_channels.length > 0
+        ? initialStore.contact_channels
+        : null;
+
+  // Use dynamic contact_channels if available, otherwise fall back to store phone/hotline/email
+  const channels = configuredChannels ?? [
+    ...(phone
+      ? [
+          {
+            icon: "phone",
+            label: "Hotline bán hàng",
+            value: phone,
+            type: "phone" as const,
+          },
+        ]
+      : []),
+    ...(hotline
+      ? [
+          {
+            icon: "headphones",
+            label: "Hỗ trợ kỹ thuật",
+            value: hotline,
+            type: "phone" as const,
+          },
+          {
+            icon: "message-circle",
+            label: "Zalo / Tư vấn",
+            value: hotline,
+            type: "zalo" as const,
+          },
+        ]
+      : []),
+    ...(email
+      ? [
+          {
+            icon: "mail",
+            label: "Email",
+            value: email,
+            type: "email" as const,
+          },
+        ]
+      : []),
   ];
 
   return (

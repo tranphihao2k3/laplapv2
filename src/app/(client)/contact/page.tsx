@@ -22,16 +22,19 @@ import { ContactChannels } from "@/components/client/contact/contact-channels";
 
 const SITE = env.NEXT_PUBLIC_APP_URL;
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata(): Promise<Metadata> {
   const store = await getStoreInfoForRequest();
+  const displayPhone = store.hotline || store.phone;
   return {
     title: "Liên hệ",
-    description: `Liên hệ với ${store.name} - Hệ thống bán lẻ laptop chính hãng tại Cần Thơ. Hotline ${store.phone}, showroom tại ${store.address}.`,
+    description: `Liên hệ với ${store.name} - Hệ thống bán lẻ laptop chính hãng. Hotline ${displayPhone}, showroom tại ${store.address}.`,
     alternates: { canonical: `${SITE}/contact` },
     openGraph: {
       type: "website",
       title: `Liên hệ với ${store.name}`,
-      description: `Hotline ${store.phone} · ${store.address}`,
+      description: `Hotline ${displayPhone} · ${store.address}`,
       url: `${SITE}/contact`,
       siteName: store.name,
       locale: "vi_VN",
@@ -41,12 +44,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ContactPage() {
   const store = await getStoreInfoForRequest();
-  const tel = telHref(store.phone);
+  const displayPhone = store.hotline || store.phone;
+  const tel = telHref(displayPhone);
 
-  // Encode địa chỉ cho Google Maps embed
-  const mapsQuery = encodeURIComponent(store.address);
-  const mapsEmbedUrl = `https://www.google.com/maps?q=${mapsQuery}&output=embed`;
-  const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+  // Google Maps embed & link trỏ trực tiếp tới shop Laptop Thành Võ Cần Thơ
+  const mapsEmbedUrl =
+    "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3928.9916149228893!2d105.75631941243994!3d10.017549990048039!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x31a08927f52a327f%3A0x99f14dab1534c6bd!2zTGFwdG9wIFRow6BuaCBWw7UgQ-G6p24gVGjGoQ!5e0!3m2!1svi!2s!4v1796230976496!5m2!1svi!2s";
+  const mapsLink =
+    "https://www.google.com/maps/search/?api=1&query=Laptop+Th%C3%A0nh+V%C3%B5+C%E1%BA%A7n+Th%C6%A1";
 
   // Build opening hours display from store.opening_hours
   const hoursDisplay = [];
@@ -106,7 +111,7 @@ export default async function ContactPage() {
               </Reveal>
               <Reveal variant="fade-up" delay={350}>
                 <p className="mx-auto mt-6 max-w-2xl text-base font-medium leading-relaxed text-slate-300 md:text-lg">
-                  Mọi thắc mắc về sản phẩm, đơn hàng, bảo hành — đội ngũ Laptop Thành Võ phản hồi trong
+                  Mọi thắc mắc về sản phẩm, đơn hàng, bảo hành — đội ngũ {store.name} phản hồi trong
                   vòng 24 giờ làm việc.
                 </p>
               </Reveal>
@@ -117,7 +122,14 @@ export default async function ContactPage() {
 
       {/* Quick contact channels */}
       <section className="container pt-12 md:pt-16">
-        <ContactChannels />
+        <ContactChannels
+          initialStore={{
+            phone: store.phone,
+            hotline: store.hotline,
+            email: store.email,
+            contact_channels: store.contact_channels,
+          }}
+        />
       </section>
 
       {/* Form + Info */}
@@ -151,11 +163,18 @@ export default async function ContactPage() {
                     <Building2 className="h-4 w-4" />
                   </div>
                   <div>
-                    <p className="font-semibold text-foreground">{store.legal.business_name}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      MST: {store.legal.tax_id} · ĐKKD:{" "}
-                      {store.legal.business_registration_number}
+                    <p className="font-semibold text-foreground">
+                      {store.legal?.business_name || store.name}
                     </p>
+                    {(store.legal?.tax_id || store.legal?.business_registration_number) && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {store.legal?.tax_id ? `MST: ${store.legal.tax_id}` : ""}
+                        {store.legal?.tax_id && store.legal?.business_registration_number ? " · " : ""}
+                        {store.legal?.business_registration_number
+                          ? `ĐKKD: ${store.legal.business_registration_number}`
+                          : ""}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -188,10 +207,10 @@ export default async function ContactPage() {
                         href={tel}
                         className="mt-0.5 block text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400"
                       >
-                        {store.phone}
+                        {displayPhone}
                       </a>
                     ) : (
-                      <p className="mt-0.5 text-muted-foreground">{store.phone}</p>
+                      <p className="mt-0.5 text-muted-foreground">{displayPhone}</p>
                     )}
                   </div>
                 </div>
@@ -243,17 +262,7 @@ export default async function ContactPage() {
                   >
                     <Facebook className="h-4 w-4" />
                   </a>
-                ) : (
-                  <a
-                    href="https://facebook.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:border-blue-500 hover:bg-blue-500 hover:text-white dark:hover:text-white"
-                    aria-label="Facebook"
-                  >
-                    <Facebook className="h-4 w-4" />
-                  </a>
-                )}
+                ) : null}
                 {store.social_links?.zalo ? (
                   <a
                     href={store.social_links.zalo}
@@ -264,17 +273,7 @@ export default async function ContactPage() {
                   >
                     <Send className="h-4 w-4" />
                   </a>
-                ) : (
-                  <a
-                    href="https://zalo.me"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:border-blue-500 hover:bg-blue-500 hover:text-white dark:hover:text-white"
-                    aria-label="Zalo"
-                  >
-                    <Send className="h-4 w-4" />
-                  </a>
-                )}
+                ) : null}
                 {store.social_links?.website ? (
                   <a
                     href={store.social_links.website}

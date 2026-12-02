@@ -64,3 +64,7 @@ scripts/fly.ps1
 scripts/fly-auth.ps1
 # Log FurMark portable sinh ra luc user chay tool
 public/scripts/_furmark_log*.txt
+# File cai dat offline / driver / anh nen lon cua LapLap Setup (chi luu local / USB)
+public/scripts/laplap-setup/Installers/
+public/scripts/laplap-setup/Drivers_WiFi/
+public/scripts/laplap-setup/Wallpapers/

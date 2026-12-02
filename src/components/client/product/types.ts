@@ -11,6 +11,13 @@ export type ProductVariant = {
   stock_qty: number;
 };
 
+export type ProductGift = {
+  id: string;
+  name: string;
+  slug: string | null;
+  thumbnail_url: string | null;
+};
+
 export type ProductWithVariants = {
   id: string;
   name: string;
@@ -26,4 +33,5 @@ export type ProductWithVariants = {
   category: { id: string; name: string } | null;
   variants: ProductVariant[];
   images: { url: string; alt: string }[];
+  gifts?: ProductGift[];
 };

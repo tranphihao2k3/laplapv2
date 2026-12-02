@@ -1,7 +1,6 @@
 "use client";
 
 import { ShieldCheck, Truck, RotateCcw, Headphones, CreditCard, PackageCheck } from "lucide-react";
-import { useStoreSettings } from "@/components/client/layout/use-store-settings";
 
 const POLICIES = [
   {
@@ -16,8 +15,8 @@ const POLICIES = [
   },
   {
     icon: RotateCcw,
-    title: "Đổi trả 15 ngày",
-    desc: "Đổi trả miễn phí trong vòng 15 ngày nếu sản phẩm lỗi do nhà sản xuất hoặc không đúng mô tả.",
+    title: "Đổi trả 7 ngày đầu",
+    desc: "Đổi trả miễn phí trong 7 ngày đầu nếu sản phẩm lỗi do nhà sản xuất hoặc không đúng mô tả.",
   },
   {
     icon: CreditCard,
@@ -32,25 +31,14 @@ const POLICIES = [
   {
     icon: PackageCheck,
     title: "Cam kết hàng chính hãng",
-    desc: "100% sản phẩm nguyên seal, đầy đủ phụ kiện và hóa đơn VAT. Hoàn tiền nếu phát hiện hàng giả.",
+    desc: "100% sản phẩm nguyên seal, đầy đủ phụ kiện đi kèm. Hoàn tiền nếu phát hiện hàng giả.",
   },
 ];
 
 export function WarrantyPolicy() {
-  const { settings } = useStoreSettings();
-
-  const returnDays = settings?.return_policy_days ?? 15;
-
-  const policies = POLICIES.map((policy) => {
-    if (policy.title === "Đổi trả 15 ngày") {
-      return { ...policy, title: `Đổi trả ${returnDays} ngày` };
-    }
-    return policy;
-  });
-
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {policies.map((p) => {
+      {POLICIES.map((p) => {
         const Icon = p.icon;
         return (
           <div

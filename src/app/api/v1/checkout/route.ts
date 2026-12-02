@@ -178,6 +178,67 @@ export async function POST(req: NextRequest) {
       } catch (giftErr) {
         console.warn("[checkout] trừ tồn quà tặng thất bại:", giftErr);
       }
+
+      // Tự động chuyển sản phẩm chính sang "archived" nếu tổng tồn kho của tất cả biến thể active về <= 0
+      try {
+        const soldVariantIds = [...new Set(body.items.map((i) => i.product_variant_id))];
+        if (soldVariantIds.length > 0) {
+          const { data: soldVariants } = await admin
+            .from("product_variants")
+            .select("product_id")
+            .in("id", soldVariantIds);
+          const productIds = [
+            ...new Set(
+              (soldVariants ?? [])
+                .map((v: { product_id: string | null }) => v.product_id)
+                .filter((id): id is string => Boolean(id)),
+            ),
+          ];
+          if (productIds.length > 0) {
+            const { data: allVariants } = await admin
+              .from("product_variants")
+              .select("id, product_id, is_active")
+              .in("product_id", productIds);
+            const activeVariants = (allVariants ?? []).filter(
+              (v: { is_active?: boolean | null }) => v.is_active !== false,
+            );
+            const variantIdsToCheck = activeVariants.map((v: { id: string }) => v.id);
+            const stockByVariant = new Map<string, number>();
+            if (variantIdsToCheck.length > 0) {
+              const { data: stocks } = await admin
+                .from("stock_levels")
+                .select("product_variant_id, available_qty")
+                .in("product_variant_id", variantIdsToCheck);
+              for (const s of (stocks ?? []) as { product_variant_id: string | null; available_qty: number | null }[]) {
+                if (!s.product_variant_id) continue;
+                stockByVariant.set(
+                  s.product_variant_id,
+                  (stockByVariant.get(s.product_variant_id) ?? 0) + Number(s.available_qty ?? 0),
+                );
+              }
+            }
+            const totalStockByProduct = new Map<string, number>();
+            for (const pid of productIds) totalStockByProduct.set(pid, 0);
+            for (const v of activeVariants as { id: string; product_id: string | null }[]) {
+              if (!v.product_id) continue;
+              const prev = totalStockByProduct.get(v.product_id) ?? 0;
+              totalStockByProduct.set(v.product_id, prev + (stockByVariant.get(v.id) ?? 0));
+            }
+            const outOfStockIds = [...totalStockByProduct.entries()]
+              .filter(([, qty]) => qty <= 0)
+              .map(([pid]) => pid);
+            if (outOfStockIds.length > 0) {
+              await admin
+                .from("products")
+                .update({ status: "archived" })
+                .in("id", outOfStockIds)
+                .eq("status", "active");
+            }
+          }
+        }
+      } catch (archiveErr) {
+        console.warn("[checkout] tự động lưu trữ sản phẩm hết hàng thất bại:", archiveErr);
+      }
     }
 
     // Đồng bộ bảo hành: tạo/cập nhật warranty cho các dòng có chỉ định

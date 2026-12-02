@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ShoppingCart,
@@ -19,6 +20,7 @@ import {
   Star,
   Eye,
   TrendingUp,
+  Gift,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -434,6 +436,48 @@ export function ProductInfo({ product, consultPhone }: Props) {
 
       {price > 0 && <InstallmentCalculator price={price} />}
 
+      {product.gifts && product.gifts.length > 0 && (
+        <div className="rounded-xl border border-rose-200/80 bg-gradient-to-br from-rose-50/70 via-orange-50/40 to-background p-3.5 dark:border-rose-900/50 dark:from-rose-950/25 dark:via-orange-950/15">
+          <div className="mb-2.5 flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-400">
+              <Gift className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300 sm:text-sm">
+              Quà tặng kèm khi mua máy
+            </span>
+            <Badge variant="secondary" className="ml-auto bg-rose-500/10 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+              {product.gifts.length} món
+            </Badge>
+          </div>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {product.gifts.map((gift) => (
+              <li
+                key={gift.id}
+                className="flex items-center gap-2.5 rounded-lg border border-rose-200/60 bg-background/80 p-2 dark:border-rose-900/40"
+              >
+                {gift.thumbnail_url ? (
+                  <Image
+                    src={gift.thumbnail_url}
+                    alt={gift.name}
+                    width={36}
+                    height={36}
+                    className="h-9 w-9 shrink-0 rounded-md border object-cover"
+                  />
+                ) : (
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-rose-500">
+                    <Gift className="h-4 w-4" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-foreground sm:text-sm">{gift.name}</p>
+                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Tặng miễn phí</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <Separator />
 
       {/* Quantity + Add to cart */}
@@ -564,7 +608,7 @@ export function ProductInfo({ product, consultPhone }: Props) {
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-background text-muted-foreground ring-1 ring-border transition-all group-hover/badge:text-primary group-hover/badge:ring-primary/30">
               <RotateCcw className="h-4 w-4" />
             </span>
-            <span className="truncate text-[13px] font-semibold sm:text-sm">Đổi trả 15 ngày</span>
+            <span className="truncate text-[13px] font-semibold sm:text-sm">Đổi trả 7 ngày đầu</span>
           </div>
         </div>
       )}

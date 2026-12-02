@@ -2,7 +2,7 @@
 
 import { Reveal } from "./reveal";
 import { useEffect, useState } from "react";
-import { Zap, ArrowRight, Clock, Sparkles } from "lucide-react";
+import { Zap, ArrowRight, Clock, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useHomeProducts } from "./use-home-data";
 import Image from "next/image";
@@ -119,14 +119,47 @@ function SaleProductCard({
   );
 }
 
-const DISCOUNTS = [15, 12, 18, 10];
+const DISCOUNTS = [15, 12, 18, 10, 14, 20, 16, 11];
+const ROTATE_INTERVAL_MS = 5000;
+const VISIBLE_COUNT = 4;
+
+function shuffleProducts<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 export function FlashSale() {
-  const { data, isLoading } = useHomeProducts({ sort: "price_desc", limit: 4 });
-  const products = data?.items ?? [];
+  const { data, isLoading } = useHomeProducts({ sort: "newest", limit: 24 });
+  const rawProducts = data?.items ?? [];
+  const [pool, setPool] = useState<typeof rawProducts>([]);
+  const [batchIndex, setBatchIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
   const { h, m, s } = useCountdown(5);
   const [tick, setTick] = useState(0);
   const [pulseSec, setPulseSec] = useState(false);
+
+  useEffect(() => {
+    if (rawProducts.length === 0) {
+      setPool([]);
+      return;
+    }
+    const inStock = rawProducts.filter((p) => p.inStock !== false);
+    const source = inStock.length >= VISIBLE_COUNT ? inStock : rawProducts;
+    setPool(shuffleProducts(source));
+    setBatchIndex(0);
+  }, [rawProducts]);
+
+  useEffect(() => {
+    if (pool.length <= VISIBLE_COUNT || isPaused) return;
+    const id = setInterval(() => {
+      setBatchIndex((prev) => prev + 1);
+    }, ROTATE_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [pool.length, isPaused]);
 
   useEffect(() => {
     setTick((t) => t + 1);
@@ -135,7 +168,20 @@ export function FlashSale() {
     return () => clearTimeout(id);
   }, [s]);
 
-  if (!isLoading && products.length === 0) return null;
+  const products = (() => {
+    if (pool.length <= VISIBLE_COUNT) return pool;
+    const start = (batchIndex * VISIBLE_COUNT) % pool.length;
+    const result: typeof pool = [];
+    for (let i = 0; i < VISIBLE_COUNT; i++) {
+      result.push(pool[(start + i) % pool.length]);
+    }
+    return result;
+  })();
+
+  const totalBatches = Math.ceil(pool.length / VISIBLE_COUNT);
+  const activeBatch = totalBatches > 0 ? batchIndex % totalBatches : 0;
+
+  if (!isLoading && rawProducts.length === 0) return null;
 
   return (
     <section className="container py-12 sm:py-16">
@@ -308,16 +354,63 @@ export function FlashSale() {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {products.map((p, i) => (
-                  <SaleProductCard
-                    key={p.id}
-                    product={p}
-                    discount={DISCOUNTS[i % 4]}
-                    index={i}
-                  />
-                ))}
-              </div>
+              <>
+                <div
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+                  onMouseEnter={() => setIsPaused(true)}
+                  onMouseLeave={() => setIsPaused(false)}
+                >
+                  {products.map((p, i) => (
+                    <SaleProductCard
+                      key={`${p.id}-${batchIndex}`}
+                      product={p}
+                      discount={DISCOUNTS[(batchIndex * VISIBLE_COUNT + i) % DISCOUNTS.length]}
+                      index={i}
+                    />
+                  ))}
+                </div>
+                {totalBatches > 1 && (
+                  <div className="mt-4 flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      aria-label="Nhóm sản phẩm trước"
+                      onClick={() =>
+                        setBatchIndex((prev) => (prev - 1 + totalBatches) % totalBatches)
+                      }
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-destructive/25 bg-card text-destructive shadow-sm transition-all hover:scale-105 hover:border-destructive/60 hover:bg-destructive hover:text-white active:scale-95"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      {Array.from({ length: totalBatches }).map((_, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          aria-label={`Xem nhóm sản phẩm ${i + 1}`}
+                          onClick={() => setBatchIndex(i)}
+                          className={`h-1.5 rounded-full transition-all duration-300 ${
+                            i === activeBatch
+                              ? "w-6 bg-gradient-to-r from-destructive to-orange-500"
+                              : "w-1.5 bg-destructive/25 hover:bg-destructive/50"
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      aria-label="Nhóm sản phẩm tiếp theo"
+                      onClick={() =>
+                        setBatchIndex((prev) => (prev + 1) % totalBatches)
+                      }
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-destructive/25 bg-card text-destructive shadow-sm transition-all hover:scale-105 hover:border-destructive/60 hover:bg-destructive hover:text-white active:scale-95"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </>
             )}
 
             <div className="mt-6 flex flex-col items-center gap-2">

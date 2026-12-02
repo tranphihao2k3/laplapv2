@@ -36,6 +36,7 @@ async function getProductBySlug(slug: string): Promise<ProductWithVariants | nul
       "id, name, slug, short_description, description, thumbnail_url, images, status, tags, updated_at, brand_id, category_id",
     )
     .eq("slug", slug)
+    .eq("status", "active")
     .maybeSingle();
   if (!product) return null;
 
@@ -96,6 +97,30 @@ async function getProductBySlug(slug: string): Promise<ProductWithVariants | nul
         )
       : null;
 
+  // Lấy danh sách quà tặng kèm từ bảng product_gifts
+  let gifts: { id: string; name: string; slug: string | null; thumbnail_url: string | null }[] = [];
+  const { data: giftLinks } = await supabase
+    .from("product_gifts")
+    .select("gift_product_id")
+    .eq("product_id", product.id);
+  const giftIds = (giftLinks ?? [])
+    .map((r: { gift_product_id: string | null }) => r.gift_product_id)
+    .filter((id: string | null): id is string => Boolean(id));
+  if (giftIds.length > 0) {
+    const { data: giftRows } = await supabase
+      .from("products")
+      .select("id, name, slug, thumbnail_url")
+      .in("id", giftIds);
+    const giftMap = new Map(
+      ((giftRows ?? []) as { id: string; name: string; slug: string | null; thumbnail_url: string | null }[]).map(
+        (g) => [g.id, g],
+      ),
+    );
+    gifts = giftIds
+      .map((id: string) => giftMap.get(id))
+      .filter((g: { id: string; name: string; slug: string | null; thumbnail_url: string | null } | undefined): g is { id: string; name: string; slug: string | null; thumbnail_url: string | null } => Boolean(g));
+  }
+
   return {
     id: product.id,
     name: product.name,
@@ -122,6 +147,7 @@ async function getProductBySlug(slug: string): Promise<ProductWithVariants | nul
       stock_qty: stockByVariant.get(v.id) ?? 0,
     })),
     images,
+    gifts,
   };
 }
 
