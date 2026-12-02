@@ -297,7 +297,11 @@ function StatCard({
           <p className="mt-0.5 flex items-center gap-1 text-[10px] leading-tight text-muted-foreground sm:mt-1 sm:text-xs">
             {trend === "up" && <ArrowUpRightIcon className="h-3 w-3 shrink-0 text-emerald-500" />}
             {trend === "down" && <ArrowDownRightIcon className="h-3 w-3 shrink-0 text-rose-500" />}
-            <span className="truncate">{trendLabel}{subtitle && ` · ${subtitle}`}</span>
+            <span className="truncate">
+              {trendLabel}
+              {trendLabel && subtitle ? " · " : null}
+              {subtitle}
+            </span>
           </p>
         )}
         {sparkline && sparkline.length > 0 && (
