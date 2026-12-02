@@ -181,12 +181,12 @@ export function ClientHeader() {
   return (
     <>
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur">
-        <div className="container flex h-14 items-center justify-between gap-4">
+        <div className="container flex h-14 items-center justify-between gap-2 sm:gap-3 xl:gap-4">
           {/* Logo - brand name lấy động từ settings (localStorage cache). */}
           <Logo />
 
-          {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-1">
+          {/* Desktop Nav — chỉ hiện từ xl (1280px+) để 9 mục không bị xuống dòng ở màn hình hẹp */}
+          <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1 shrink-0">
             {NAV_LINKS.map((link) =>
               link.href === "/products" ? (
                 <div
@@ -197,7 +197,7 @@ export function ClientHeader() {
                 >
                   <button
                     className={cn(
-                      "flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      "flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors 2xl:px-3",
                       catOpen 
                         ? "bg-primary text-primary-foreground" 
                         : "hover:bg-muted"
@@ -278,7 +278,7 @@ export function ClientHeader() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted transition-colors"
+                  className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-muted 2xl:px-3"
                 >
                   {link.label}
                 </Link>
@@ -287,7 +287,7 @@ export function ClientHeader() {
           </nav>
 
           {/* Search */}
-          <div ref={rootRef} className="hidden md:flex relative max-w-xs flex-1">
+          <div ref={rootRef} className="hidden md:flex relative min-w-[150px] max-w-xs flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
@@ -339,7 +339,7 @@ export function ClientHeader() {
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSearchOpen(!searchOpen)}>
               <Search className="h-5 w-5" />
             </Button>
@@ -353,7 +353,7 @@ export function ClientHeader() {
 
             <HeaderUserMenu />
 
-            <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen(true)}>
+            <Button variant="ghost" size="icon" className="xl:hidden" onClick={() => setMobileOpen(true)}>
               <Menu className="h-5 w-5" />
             </Button>
           </div>
@@ -373,9 +373,9 @@ export function ClientHeader() {
         )}
       </header>
 
-      {/* Mobile Menu */}
+      {/* Mobile / Tablet Menu */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-[60] lg:hidden">
+        <div className="fixed inset-0 z-[60] xl:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
           <div className="fixed right-0 top-0 bottom-0 z-[61] w-72 max-w-[85vw] bg-background p-6 overflow-y-auto">
             <div className="flex items-center justify-between mb-6">
@@ -447,7 +447,7 @@ function Logo() {
   const highlight = firstSpace === -1 ? brand || "Web" : brand.slice(0, firstSpace);
   const rest = firstSpace === -1 ? "" : brand.slice(firstSpace);
   return (
-    <Link href="/" className="flex items-center gap-2 font-bold text-xl tracking-tight">
+    <Link href="/" className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-lg font-bold tracking-tight sm:text-xl">
       <span className="text-primary">{highlight}</span>
       {rest && <span>{rest}</span>}
     </Link>
