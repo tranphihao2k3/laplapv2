@@ -165,13 +165,13 @@ async function getRelatedProducts(
     .eq("category_id", categoryId)
     .neq("id", excludeId)
     .eq("status", "active")
-    .limit(8);
+    .limit(24);
 
-  if (!data) return [];
+  if (!data || data.length === 0) return [];
 
   const { data: rawAllVariants } = await supabase
     .from("product_variants")
-    .select("product_id, selling_price")
+    .select("id, product_id, selling_price")
     .in(
       "product_id",
       data.map((p: { id: string }) => p.id),
@@ -180,6 +180,32 @@ async function getRelatedProducts(
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const allVariants: any[] = rawAllVariants ?? [];
+  const variantIds = allVariants.map((v) => v.id as string).filter(Boolean);
+
+  // Chỉ giữ các sản phẩm còn tồn kho (available_qty > 0)
+  const inStockProducts = new Set<string>();
+  if (variantIds.length > 0) {
+    const { data: stocks } = await supabase
+      .from("stock_levels")
+      .select("product_variant_id, available_qty")
+      .in("product_variant_id", variantIds);
+
+    const qtyByVariant = new Map<string, number>();
+    for (const s of (stocks ?? []) as { product_variant_id: string | null; available_qty: number | null }[]) {
+      if (!s.product_variant_id) continue;
+      qtyByVariant.set(
+        s.product_variant_id,
+        (qtyByVariant.get(s.product_variant_id) ?? 0) + Number(s.available_qty ?? 0),
+      );
+    }
+
+    for (const v of allVariants) {
+      if ((qtyByVariant.get(v.id) ?? 0) > 0 && v.product_id) {
+        inStockProducts.add(v.product_id as string);
+      }
+    }
+  }
+
   const priceMap = new Map<string, number>();
   for (const v of allVariants) {
     // Bỏ qua giá <= 0 — variant chưa nhập giá không được kéo min-price về 0.
@@ -190,13 +216,16 @@ async function getRelatedProducts(
     }
   }
 
-  return data.map((p: { id: string; name: string; slug: string | null; thumbnail_url: string | null }) => ({
-    id: p.id,
-    name: p.name,
-    slug: p.slug ?? "",
-    price: priceMap.get(p.id) ?? 0,
-    thumbnail_url: p.thumbnail_url,
-  }));
+  return data
+    .filter((p: { id: string }) => inStockProducts.has(p.id))
+    .slice(0, 8)
+    .map((p: { id: string; name: string; slug: string | null; thumbnail_url: string | null }) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug ?? "",
+      price: priceMap.get(p.id) ?? 0,
+      thumbnail_url: p.thumbnail_url,
+    }));
 }
 
 export async function generateMetadata({
@@ -349,7 +378,7 @@ export default async function ProductDetailPage({
   };
 
   return (
-    <div className="container relative overflow-x-hidden py-4 pb-24 sm:py-6 sm:pb-28 lg:py-8 lg:pb-8">
+    <div className="container relative overflow-x-clip py-4 pb-24 sm:py-6 sm:pb-28 lg:py-8 lg:pb-12">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
@@ -377,14 +406,12 @@ export default async function ProductDetailPage({
       </Reveal>
 
       {/* Main section */}
-      <div className="mt-3 grid gap-5 sm:mt-7 sm:gap-8 lg:grid-cols-2 lg:gap-14">
-        <Reveal variant="fade-left" duration={700}>
+      <div className="mt-3 grid gap-5 sm:mt-7 sm:gap-8 lg:grid-cols-2 lg:items-start lg:gap-12">
+        <Reveal variant="fade-left" duration={700} className="lg:sticky lg:top-20">
           <ProductGallery images={product.images} productName={product.name} />
         </Reveal>
         <Reveal variant="fade-right" duration={700} delay={150}>
-          <div className="lg:sticky lg:top-24 lg:self-start">
-            <ProductInfo product={product} consultPhone={shop.phone} />
-          </div>
+          <ProductInfo product={product} consultPhone={shop.phone} />
         </Reveal>
       </div>
 

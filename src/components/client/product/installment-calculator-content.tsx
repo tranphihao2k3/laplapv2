@@ -8,12 +8,16 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  CreditCard,
   FileText,
   Info,
   Loader2,
+  Pencil,
+  Phone,
+  ShieldCheck,
+  Sparkles,
   Wallet,
 } from "lucide-react";
+import { useStoreSettings } from "@/components/client/layout/use-store-settings";
 import {
   calcInstallment,
   DEFAULT_FINANCING,
@@ -112,7 +116,7 @@ function ProviderPicker({
   onSelect: (idx: number) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       {providers.map((p, idx) => {
         const meta = PROVIDER_META[p.id] ?? { tone: "slate", icon: "💳" };
         const active = idx === selected;
@@ -122,26 +126,28 @@ function ProviderPicker({
             type="button"
             onClick={() => onSelect(idx)}
             className={cn(
-              "flex w-full min-w-0 items-center gap-2.5 rounded-xl border-2 px-3 py-2.5 text-left transition-all sm:gap-3 sm:px-3.5 sm:py-3",
+              "relative flex w-full min-w-0 items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-left transition-all",
               active
-                ? "border-slate-900 bg-slate-50 shadow-sm"
-                : "border-slate-200 bg-white hover:border-slate-400",
+                ? "border-emerald-600 bg-emerald-50/60 shadow-sm ring-2 ring-emerald-500/15"
+                : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/50",
             )}
           >
-            <span className="text-lg sm:text-xl shrink-0">{meta.icon}</span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl">
+              {meta.icon}
+            </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-slate-900">{p.name}</p>
               {p.note && (
-                <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{p.note}</p>
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">{p.note}</p>
               )}
             </div>
             <span
               className={cn(
-                "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold sm:px-2 sm:text-[11px]",
-                active ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600",
+                "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                active ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600",
               )}
             >
-              {p.minDownPercent}%
+              Từ {p.minDownPercent}%
             </span>
           </button>
         );
@@ -237,27 +243,46 @@ function ResultCard({
 }) {
   const zero = monthlyRate === 0;
   const interestGap = totalInterest; // thực tế trả thêm so với tiền mặt
+  const downPct = price > 0 ? Math.min(100, Math.round((downPayment / price) * 100)) : 0;
   return (
-    <div className="rounded-2xl bg-slate-900 p-4 text-white shadow-xl sm:p-5">
-      <div className="flex items-baseline justify-between gap-2">
+    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-5 text-white shadow-xl ring-1 ring-white/10">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-emerald-500/15 blur-2xl"
+      />
+      <div className="relative flex items-baseline justify-between gap-2">
         <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-400">
           Trả mỗi tháng
         </p>
         {zero && (
-          <span className="shrink-0 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">
-            0% LÃI
+          <span className="shrink-0 rounded-full bg-emerald-500 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+            0% LÃI SUẤT
           </span>
         )}
       </div>
-      <p className="mt-1 text-[28px] font-bold leading-none tracking-tight tabular-nums sm:text-4xl">
+      <p className="relative mt-1.5 text-[28px] font-extrabold leading-none tracking-tight tabular-nums sm:text-4xl">
         {formatCurrency(monthlyPayment)}
       </p>
-      <p className="mt-1 truncate text-xs text-slate-400">
+      <p className="relative mt-1.5 truncate text-xs text-slate-400">
         {months} tháng · {providerName}
         {!zero && ` · ${monthlyRate}%/tháng`}
       </p>
 
-      <dl className="mt-3.5 space-y-1.5 border-t border-white/10 pt-3 text-sm sm:mt-4 sm:space-y-2 sm:pt-3">
+      {/* Thanh tỉ lệ trả trước vs khoản vay */}
+      <div className="relative mt-4">
+        <div className="mb-1 flex justify-between text-[11px] text-slate-400">
+          <span>Trả trước ({downPct}%)</span>
+          <span>Vay ({100 - downPct}%)</span>
+        </div>
+        <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-300"
+            style={{ width: `${downPct}%` }}
+          />
+        </div>
+      </div>
+
+      <dl className="relative mt-4 space-y-2 border-t border-white/10 pt-3.5 text-sm">
         <Row label="Giá sản phẩm" value={formatCurrency(price)} />
         <Row label="Trả trước" value={formatCurrency(downPayment)} />
         <Row label="Số tiền vay" value={formatCurrency(financedAmount)} />
@@ -340,14 +365,18 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 
 export function InstallmentCalculatorContent({ price }: { price: number }) {
   const { data, isLoading } = useFinancing();
+  const { settings } = useStoreSettings();
+  const hotline = settings?.hotline || settings?.phone || "097 890 96 07";
   const config = data ?? DEFAULT_FINANCING;
   const providers = config.providers;
 
   const [providerIdx, setProviderIdx] = useState(0);
   const [termIdx, setTermIdx] = useState(0);
   const [downRaw, setDownRaw] = useState<string | null>(null);
-  const [showDown, setShowDown] = useState(false);
+  const [showDown, setShowDown] = useState(true);
   const [showDocs, setShowDocs] = useState(false);
+  const [editingPrice, setEditingPrice] = useState(false);
+  const [priceDraft, setPriceDraft] = useState(String(price));
 
   const provider = providers[Math.min(providerIdx, providers.length - 1)];
   const term = provider?.terms[Math.min(termIdx, provider.terms.length - 1)];
@@ -393,28 +422,95 @@ export function InstallmentCalculatorContent({ price }: { price: number }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="container flex h-14 items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => (window.history.length > 1 ? window.history.back() : (window.location.href = "/"))}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-            aria-label="Quay lại"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white">
-            <Calculator className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold text-slate-900 sm:text-base">Tính trả góp</h1>
-            <p className="truncate text-xs text-slate-500">
-              Sản phẩm <span className="font-semibold text-slate-700">{formatCurrency(price)}</span>
-            </p>
+      {/* Modern Dark Hero Header */}
+      <section className="relative overflow-hidden border-b border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -left-20 -top-20 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-20 -right-20 h-64 w-64 rounded-full bg-sky-500/15 blur-3xl"
+        />
+        <div className="container relative py-6 sm:py-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => (window.history.length > 1 ? window.history.back() : (window.location.href = "/"))}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 transition-colors hover:bg-white/15 hover:text-white"
+                aria-label="Quay lại"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <div>
+                <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                  <Sparkles className="h-3 w-3" />
+                  Trả góp 0% · Duyệt hồ sơ 15–30 phút
+                </div>
+                <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                  Tính phương án trả góp
+                </h1>
+              </div>
+            </div>
+
+            {/* Giá sản phẩm + nút đổi giá nhanh */}
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-3.5 py-2 backdrop-blur">
+              {editingPrice ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const next = Number(priceDraft.replace(/[^\d]/g, "")) || 0;
+                    if (next >= 1_000_000) {
+                      window.location.href = `/tra-gop?price=${next}`;
+                    }
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={priceDraft}
+                    onChange={(e) => setPriceDraft(e.target.value)}
+                    autoFocus
+                    className="h-8 w-36 rounded-lg border border-white/20 bg-slate-900 px-2.5 text-sm font-bold tabular-nums text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  />
+                  <Button type="submit" size="sm" className="h-8 bg-emerald-600 text-xs hover:bg-emerald-500">
+                    Áp dụng
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPrice(false)}
+                    className="text-xs text-slate-400 hover:text-white"
+                  >
+                    Huỷ
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-slate-400">Giá máy tham khảo</p>
+                    <p className="text-base font-extrabold tabular-nums text-emerald-300 sm:text-lg">
+                      {formatCurrency(price)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPriceDraft(String(price));
+                      setEditingPrice(true);
+                    }}
+                    className="ml-1 inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Đổi giá
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </header>
+      </section>
 
       {isLoading ? (
         <div className="container flex items-center justify-center gap-2 py-20 text-sm text-slate-500">
@@ -666,12 +762,20 @@ export function InstallmentCalculatorContent({ price }: { price: number }) {
                     />
                   )}
 
-                  <Button asChild className="h-12 w-full rounded-xl text-base font-bold">
-                    <a href="tel:0000000000">
-                      <CreditCard className="mr-2 h-5 w-5" />
-                      Liên hệ tư vấn
+                  <Button
+                    asChild
+                    className="h-12 w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-base font-bold text-white shadow-md shadow-emerald-600/20 hover:from-emerald-500 hover:to-teal-500"
+                  >
+                    <a href={`tel:${hotline.replace(/\s+/g, "")}`}>
+                      <Phone className="mr-2 h-4 w-4" />
+                      Tư vấn trả góp · {hotline}
                     </a>
                   </Button>
+
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 p-3 text-xs text-emerald-800">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Hỗ trợ giữ máy, trả góp trực tiếp tại cửa hàng.</span>
+                  </div>
 
                   <div className="flex gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-500">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />

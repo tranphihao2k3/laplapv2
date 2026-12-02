@@ -19,18 +19,23 @@ const SPEC_META: Record<string, SpecMeta> = {
   cpu: { label: "CPU", icon: Cpu, group: "Hiệu năng" },
   ram: { label: "RAM", icon: CircuitBoard, group: "Hiệu năng" },
   gpu: { label: "Card đồ họa", icon: Cpu, group: "Hiệu năng" },
+  vga: { label: "Card đồ họa", icon: Cpu, group: "Hiệu năng" },
   storage: { label: "Ổ cứng", icon: HardDrive, group: "Hiệu năng" },
   display: { label: "Màn hình", icon: Monitor, group: "Hiển thị" },
+  screen: { label: "Màn hình", icon: Monitor, group: "Hiển thị" },
   connectivity: { label: "Cổng kết nối", icon: Usb, group: "Kết nối" },
   wireless: { label: "Không dây", icon: Wifi, group: "Kết nối" },
   battery: { label: "Pin", icon: Battery, group: "Khác" },
   weight: { label: "Trọng lượng", icon: Weight, group: "Khác" },
   ssd: { label: "SSD", icon: HardDrive, group: "Hiệu năng" },
   ban_phim: { label: "Bàn phím", icon: Keyboard, group: "Khác" },
+  keyboard: { label: "Bàn phím", icon: Keyboard, group: "Khác" },
   bao_hanh: { label: "Bảo hành", icon: ShieldCheck, group: "Khác" },
   warranty: { label: "Bảo hành", icon: ShieldCheck, group: "Khác" },
   man_hinh: { label: "Màn hình", icon: Monitor, group: "Hiển thị" },
 };
+
+const HIDDEN_SPEC_KEYS = new Set(["warranty_months", "warranty_end_date"]);
 
 const GROUP_ORDER = ["Hiệu năng", "Hiển thị", "Kết nối", "Khác"];
 
@@ -47,6 +52,7 @@ export function ProductSpecs({ product }: Props) {
 
   const normalized: Record<string, string> = {};
   for (const [key, value] of Object.entries(specs)) {
+    if (HIDDEN_SPEC_KEYS.has(key)) continue;
     if (key === "bao_hanh" && specs.warranty) continue;
     normalized[key] = value;
   }

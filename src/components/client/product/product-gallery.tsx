@@ -100,6 +100,7 @@ export function ProductGallery({ images, productName }: Props) {
               quality={95}
               sizes="(max-width: 768px) 100vw, 50vw"
               onLoad={() => idx === 0 && setLoaded(true)}
+              onError={() => idx === 0 && setLoaded(true)}
               className={cn(
                 "object-contain p-6 transition-all duration-700 ease-out sm:p-8",
                 idx === index
@@ -145,15 +146,15 @@ export function ProductGallery({ images, productName }: Props) {
           </div>
         </div>
 
-        {/* Bottom-left — view count hint */}
-        <div className="absolute bottom-3 left-3 z-20 sm:bottom-4 sm:left-4">
+        {/* Bottom-left — view count hint (ẩn trên mobile khi có nhiều ảnh để tránh đè chấm chuyển ảnh) */}
+        <div className={cn("absolute bottom-3 left-3 z-20 sm:bottom-4 sm:left-4", images.length > 1 && "hidden sm:block")}>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-background/85 px-2.5 py-1 text-[11px] font-medium text-muted-foreground shadow-sm ring-1 ring-border/60 backdrop-blur-sm">
             <Eye className="h-3 w-3" />
             <span>Ảnh thực tế</span>
           </div>
         </div>
 
-        {/* Nav arrows (desktop) */}
+        {/* Nav arrows */}
         {images.length > 1 && (
           <>
             <button
@@ -165,8 +166,8 @@ export function ProductGallery({ images, productName }: Props) {
               className={cn(
                 "absolute left-3 top-1/2 z-20 -translate-y-1/2 rounded-full bg-background/90 p-2 text-foreground shadow-md ring-1 ring-border backdrop-blur-md transition-all sm:left-4",
                 isFirst
-                  ? "opacity-0 group-hover:opacity-100"
-                  : "opacity-0 group-hover:opacity-100 hover:scale-110",
+                  ? "opacity-75 sm:opacity-0 sm:group-hover:opacity-100"
+                  : "opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:scale-110",
               )}
               aria-label="Ảnh trước"
             >
@@ -181,8 +182,8 @@ export function ProductGallery({ images, productName }: Props) {
               className={cn(
                 "absolute right-3 top-1/2 z-20 -translate-y-1/2 rounded-full bg-background/90 p-2 text-foreground shadow-md ring-1 ring-border backdrop-blur-md transition-all sm:right-4",
                 isLast
-                  ? "opacity-0 group-hover:opacity-100"
-                  : "opacity-0 group-hover:opacity-100 hover:scale-110",
+                  ? "opacity-75 sm:opacity-0 sm:group-hover:opacity-100"
+                  : "opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:scale-110",
               )}
               aria-label="Ảnh sau"
             >
@@ -215,7 +216,7 @@ export function ProductGallery({ images, productName }: Props) {
 
       {/* Thumbnail strip */}
       {images.length > 1 && (
-        <div className="mt-3 -mx-4 flex min-w-0 gap-2.5 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:mt-4 sm:px-0">
+        <div className="mt-3 -mx-4 flex min-w-0 gap-2.5 overflow-x-auto px-4 py-1.5 scrollbar-none sm:mx-0 sm:mt-4 sm:px-0">
           {images.map((img, idx) => (
             <button
               key={idx}
