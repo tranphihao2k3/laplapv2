@@ -41,6 +41,9 @@ type ProductWithGifts = ProductRow & {
   gift_product_ids: string[];
   gifts: GiftProductLite[];
   variants_count?: number;
+  total_stock?: number;
+  primary_sku?: string | null;
+  min_price?: number | null;
 };
 
 function parseProductInput(input: ProductInsert | ProductUpdate) {
@@ -115,16 +118,6 @@ export const productsService = {
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize ?? 20)));
     const { from, to } = rangeOf(page, pageSize);
 
-    let q = db.from("products").select("*", { count: "exact" }).range(from, to);
-
-    if (query.search) {
-      const term = query.search.replace(/[%_]/g, "");
-      q = q.or(`name.ilike.%${term}%,slug.ilike.%${term}%,short_description.ilike.%${term}%`);
-    }
-
-    // Filter chung: hỗ trợ `__in` (CSV) để lấy cả cây category, `__neq`, `__gt/lt/...`
-    q = applyFilters(q, query.filters);
-
     let sortCol = "created_at";
     let asc = false;
     if (query.sort) {
@@ -135,31 +128,169 @@ export const productsService = {
       }
     }
 
-    const { data, error, count } = await q.order(sortCol, { ascending: asc });
-    if (error) throw error;
+    const buildBaseQuery = (cols: string, withCount = false) => {
+      let q = withCount
+        ? db.from("products").select(cols, { count: "exact" })
+        : db.from("products").select(cols);
 
-    const rows = (data ?? []) as ProductRow[];
-    const withGifts = await attachGifts(db, rows);
-    
-    // Simple approach: fetch variant counts for products in the current page only
-    const countMap = new Map<string, number>();
-    if (rows.length > 0) {
-      const productIds = rows.map((p) => p.id);
-      const { data: variants } = await db
-        .from("product_variants")
-        .select("product_id")
-        .in("product_id", productIds);
-      for (const v of (variants ?? [])) {
-        if (v.product_id) {
-          countMap.set(v.product_id, (countMap.get(v.product_id) ?? 0) + 1);
+      if (query.search) {
+        const term = query.search.replace(/[%_]/g, "");
+        q = q.or(`name.ilike.%${term}%,slug.ilike.%${term}%,short_description.ilike.%${term}%`);
+      }
+
+      q = applyFilters(q, query.filters);
+      return q;
+    };
+
+    // Tối ưu cho các query đếm nhanh (pageSize = 1): bỏ qua toàn bộ bước enrich & stock sort
+    if (pageSize === 1) {
+      const { data, error, count } = await buildBaseQuery("id", true)
+        .order(sortCol, { ascending: asc })
+        .range(0, 0);
+      if (error) throw error;
+      const lite: ProductWithGifts[] = ((data ?? []) as ProductRow[]).map((p) => ({
+        ...p,
+        gift_product_ids: [],
+        gifts: [],
+      }));
+      return paginated(lite, count ?? 0, page, pageSize);
+    }
+
+    // 1. Lấy toàn bộ ID khớp filter (nhẹ, chỉ 1 cột id) + các dòng stock_levels > 0 song song
+    //    để đẩy toàn bộ sản phẩm hết hàng xuống các trang cuối, ưu tiên còn hàng + mới nhất lên trang 1, 2, 3...
+    const [allMatchedRes, positiveStocksRes] = await Promise.all([
+      buildBaseQuery("id", true).order(sortCol, { ascending: asc }).limit(5000),
+      db
+        .from("stock_levels")
+        .select("product_variant_id, available_qty")
+        .gt("available_qty", 0),
+    ]);
+    if (allMatchedRes.error) throw allMatchedRes.error;
+
+    const totalCount = allMatchedRes.count ?? (allMatchedRes.data?.length ?? 0);
+    const matchedIds = ((allMatchedRes.data ?? []) as Array<{ id: string }>).map((r) => r.id);
+    if (matchedIds.length === 0) {
+      return paginated([], totalCount, page, pageSize);
+    }
+
+    // Map các product_id có ít nhất 1 biến thể active còn hàng (available_qty > 0)
+    const positiveVariantIds = Array.from(
+      new Set(
+        ((positiveStocksRes.data ?? []) as Array<{ product_variant_id: string | null }>)
+          .map((s) => s.product_variant_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+
+    const inStockProductIds = new Set<string>();
+    if (positiveVariantIds.length > 0) {
+      // Chia lô 500 phòng trường hợp có nhiều variant còn hàng
+      for (let i = 0; i < positiveVariantIds.length; i += 500) {
+        const chunk = positiveVariantIds.slice(i, i + 500);
+        const { data: vRows } = await db
+          .from("product_variants")
+          .select("product_id, is_active")
+          .in("id", chunk);
+        for (const v of (vRows ?? []) as Array<{ product_id: string | null; is_active: boolean | null }>) {
+          if (v.product_id && v.is_active !== false) {
+            inStockProductIds.add(v.product_id);
+          }
         }
       }
-      for (const p of withGifts) {
-        p.variants_count = countMap.get(p.id) ?? 0;
+    }
+
+    // Phân 2 nhóm giữ nguyên thứ tự sort (mới nhất lên đầu): còn hàng trước → hết hàng sau
+    const inStockIds: string[] = [];
+    const outOfStockIds: string[] = [];
+    for (const id of matchedIds) {
+      if (inStockProductIds.has(id)) {
+        inStockIds.push(id);
+      } else {
+        outOfStockIds.push(id);
       }
     }
-    
-    return paginated(withGifts, count ?? 0, page, pageSize);
+    const orderedIds = [...inStockIds, ...outOfStockIds];
+    const pageIds = orderedIds.slice(from, to + 1);
+    if (pageIds.length === 0) {
+      return paginated([], totalCount, page, pageSize);
+    }
+
+    // 2. Chỉ tải dữ liệu đầy đủ (products, gifts, variants) cho đúng 20 sản phẩm của trang hiện tại
+    const [productsRes, variantsRes] = await Promise.all([
+      db.from("products").select("*").in("id", pageIds),
+      db
+        .from("product_variants")
+        .select("id, product_id, sku, selling_price, is_active")
+        .in("product_id", pageIds),
+    ]);
+    if (productsRes.error) throw productsRes.error;
+
+    const rowMap = new Map(((productsRes.data ?? []) as ProductRow[]).map((p) => [p.id, p]));
+    const orderedRows = pageIds
+      .map((id) => rowMap.get(id))
+      .filter((p): p is ProductRow => Boolean(p));
+
+    type VariantLite = {
+      id: string;
+      product_id: string | null;
+      sku: string | null;
+      selling_price: number | null;
+      is_active: boolean | null;
+    };
+    const variants = (variantsRes.data ?? []) as VariantLite[];
+    const pageVariantIds = variants.map((v) => v.id).filter(Boolean);
+
+    const [withGifts, pageStocksRes] = await Promise.all([
+      attachGifts(db, orderedRows),
+      pageVariantIds.length > 0
+        ? db
+            .from("stock_levels")
+            .select("product_variant_id, available_qty")
+            .in("product_variant_id", pageVariantIds)
+        : Promise.resolve({ data: [] as Array<{ product_variant_id: string | null; available_qty: number | null }> }),
+    ]);
+
+    const stockByVariant = new Map<string, number>();
+    for (const s of (pageStocksRes.data ?? []) as Array<{ product_variant_id: string | null; available_qty: number | null }>) {
+      if (!s.product_variant_id) continue;
+      stockByVariant.set(
+        s.product_variant_id,
+        (stockByVariant.get(s.product_variant_id) ?? 0) + Number(s.available_qty ?? 0),
+      );
+    }
+
+    const countMap = new Map<string, number>();
+    const stockMap = new Map<string, number>();
+    const skuMap = new Map<string, string>();
+    const priceMap = new Map<string, number>();
+
+    for (const v of variants) {
+      const pid = v.product_id;
+      if (!pid) continue;
+      countMap.set(pid, (countMap.get(pid) ?? 0) + 1);
+
+      if (v.is_active !== false) {
+        stockMap.set(pid, (stockMap.get(pid) ?? 0) + (stockByVariant.get(v.id) ?? 0));
+      }
+      if (v.sku && !skuMap.has(pid)) {
+        skuMap.set(pid, v.sku);
+      }
+      if (typeof v.selling_price === "number" && v.selling_price > 0) {
+        const cur = priceMap.get(pid);
+        if (cur == null || v.selling_price < cur) {
+          priceMap.set(pid, v.selling_price);
+        }
+      }
+    }
+
+    for (const p of withGifts) {
+      p.variants_count = countMap.get(p.id) ?? 0;
+      p.total_stock = stockMap.get(p.id) ?? 0;
+      p.primary_sku = skuMap.get(p.id) ?? null;
+      p.min_price = priceMap.get(p.id) ?? null;
+    }
+
+    return paginated(withGifts, totalCount, page, pageSize);
   },
 
   async getById(db: DB, id: string): Promise<ProductWithGifts> {

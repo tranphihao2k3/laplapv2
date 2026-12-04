@@ -55,6 +55,9 @@ type Product = {
   gift_product_ids?: string[];
   gifts?: Array<{ id: string; name: string; slug: string; thumbnail_url: string | null; status: string | null }>;
   variants_count?: number;
+  total_stock?: number;
+  primary_sku?: string | null;
+  min_price?: number | null;
   created_at?: string | null;
 };
 
@@ -366,6 +369,7 @@ export default function ProductsAdminPage() {
   // Nếu không chọn category cụ thể nhưng đang ở 1 tab nhóm, áp dụng toàn bộ danh mục của nhóm đó.
   const filterParams = useMemo(
     () => {
+      const activeGroup = (filters.group || "laptop") as Exclude<ProductGroup, "">;
       // Expand category cha → tất cả descendants (bao gồm cả chính nó)
       let categoryIdInFilter: string | undefined;
       if (filters.categoryId && categories.length > 0) {
@@ -375,8 +379,8 @@ export default function ProductsAdminPage() {
         } else {
           categoryIdInFilter = undefined;
         }
-      } else if (!filters.categoryId && filters.group) {
-        const groupIds = categoryGroups[filters.group as Exclude<ProductGroup, "">];
+      } else if (!filters.categoryId && activeGroup) {
+        const groupIds = categoryGroups[activeGroup];
         if (groupIds && groupIds.size > 0) {
           categoryIdInFilter = [...groupIds].join(",");
         }
@@ -401,7 +405,8 @@ export default function ProductsAdminPage() {
     },
     [filters, page, categories, categoryGroups],
   );
-  const productsQuery = useCrudList<Product>("products", filterParams);
+  // Chờ categories tải xong trước khi gọi products để luôn có đúng category_id__in của tab (tránh tải trộn tất cả nhóm)
+  const productsQuery = useCrudList<Product>("products", filterParams, !categoriesQuery.isLoading);
   // 3 query phụ chỉ để lấy count theo status — pageSize: 1, nặng không đáng kể do React Query cache 5 phút
   const activeCountQuery = useCrudList<{ id: string }>("products", {
     pageSize: 1,
@@ -415,15 +420,17 @@ export default function ProductsAdminPage() {
     pageSize: 1,
     filters: { status: "archived" },
   });
-  const specTemplatesQuery = useCrudList<SpecTemplate>("spec-templates", { pageSize: 100 });
+  const specTemplatesQuery = useCrudList<SpecTemplate>("spec-templates", { pageSize: 100 }, open);
   const myShopsQuery = useMyShops();
-  // Kho lọc theo cửa hàng đang chọn. Chưa chọn shop → không truyền filter (hiển thị tất cả).
-  const warehousesQuery = useCrudList<Warehouse>("warehouses", {
-    pageSize: 100,
-    filters: shopId ? { shop_id: shopId } : undefined,
-  });
-  // Lazy query for variants - only when needed for CRUD operations
-  const variantsQuery = useCrudList<VariantRow>("product-variants", { pageSize: 1000 });
+  // Kho lọc theo cửa hàng đang chọn — chỉ gọi khi đã có shopId để tránh gọi trùng 2 lần.
+  const warehousesQuery = useCrudList<Warehouse>(
+    "warehouses",
+    {
+      pageSize: 100,
+      filters: { shop_id: shopId },
+    },
+    Boolean(shopId),
+  );
 
   const createProduct = useCrudCreate<Product, Record<string, unknown>>("products");
   const updateProduct = useCrudUpdate<Product, Record<string, unknown>>("products");
@@ -529,30 +536,10 @@ export default function ProductsAdminPage() {
     const allIds = getDescendantIds(filters.categoryId, categories);
     return Math.max(0, allIds.size - 1);
   }, [filters.categoryId, categories]);
-  // Map variant đầu tiên của mỗi product → dùng để grid card hiển thị SKU + giá mà không cần vào trang chi tiết
-  const variantInfoMap = useMemo(() => {
-    const list = (variantsQuery.data?.items ?? []) as VariantRow[];
-    const sorted = [...list].sort((a, b) => String(a.sku ?? "").localeCompare(String(b.sku ?? "")));
-    const map = new Map<string, { sku: string; price: number | null; compareAt: number | null; active: boolean | null }>();
-    for (const v of sorted) {
-      const productId = String(v.product_id ?? "");
-      if (!productId || map.has(productId)) continue;
-      map.set(productId, {
-        sku: v.sku ?? "",
-        price: typeof v.selling_price === "number" ? v.selling_price : null,
-        compareAt: null,
-        active: typeof v.is_active === "boolean" ? v.is_active : null,
-      });
-    }
-    return map;
-  }, [variantsQuery.data]);
-
+  // Ưu tiên sản phẩm còn hàng (total_stock > 0) và mới nhất lên trên; sản phẩm hết hàng (= 0) đẩy xuống dưới
   const sortedProducts = useMemo(() => {
-    const isAvailable = (prod: Product) => {
-      const vInfo = variantInfoMap.get(prod.id);
-      const hasSellableVariant = (prod.variants_count ?? 0) > 0 || (vInfo?.price ?? 0) > 0;
-      return prod.status === "active" && hasSellableVariant;
-    };
+    const hasStock = (prod: Product) => (prod.total_stock ?? 0) > 0;
+    const isAvailable = (prod: Product) => prod.status === "active" && hasStock(prod);
     const createdTime = (prod: Product) => {
       const t = prod.created_at ? Date.parse(prod.created_at) : 0;
       return Number.isFinite(t) ? t : 0;
@@ -563,12 +550,16 @@ export default function ProductsAdminPage() {
       const bAvail = isAvailable(b) ? 1 : 0;
       if (aAvail !== bAvail) return bAvail - aAvail;
 
+      const aStock = hasStock(a) ? 1 : 0;
+      const bStock = hasStock(b) ? 1 : 0;
+      if (aStock !== bStock) return bStock - aStock;
+
       const dt = createdTime(b) - createdTime(a);
       if (dt !== 0) return dt;
 
       return a.name.localeCompare(b.name, "vi");
     });
-  }, [activeProducts, variantInfoMap]);
+  }, [activeProducts]);
 
   // Cây danh mục để dropdown có thụt lề cha-con
   const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
@@ -639,8 +630,31 @@ export default function ProductsAdminPage() {
     templates.find((t) => /like\s*new/i.test(t.name)) ??
     templates.find((t) => /laptop/i.test(t.name));
 
+  // Khi chỉnh sửa, nếu danh mục chưa gắn template thì tự đối chiếu theo các key thông số đã có
+  const findBestTemplateBySpecs = (templates: SpecTemplate[], values: Record<string, string>) => {
+    const filledKeys = new Set(
+      Object.entries(values)
+        .filter(([, v]) => typeof v === "string" && v.trim().length > 0)
+        .map(([k]) => k),
+    );
+    if (filledKeys.size === 0) return undefined;
+    let best: SpecTemplate | undefined;
+    let bestScore = 0;
+    for (const tpl of templates) {
+      const score = (tpl.fields ?? []).reduce(
+        (acc, f) => acc + (filledKeys.has(f.key) ? 1 : 0),
+        0,
+      );
+      if (score > bestScore) {
+        bestScore = score;
+        best = tpl;
+      }
+    }
+    return best;
+  };
+
   // Khi mở dialog edit/create, spec_templates có thể chưa load xong tại thời điểm mở.
-  // Effect này theo dõi specTemplates + categoryId → auto chọn template phù hợp nếu user chưa chọn.
+  // Effect này theo dõi specTemplates + categoryId + specValues → auto chọn template phù hợp nếu user chưa chọn.
   useEffect(() => {
     if (!open || specTemplateId || specTemplates.length === 0) return;
     if (!editingProduct) {
@@ -650,10 +664,12 @@ export default function ProductsAdminPage() {
       if (target) setSpecTemplateId(target.id);
       return;
     }
-    if (!categoryId) return;
-    const inherited = findTemplateForCategory(categoryId, specTemplates, categories);
-    if (inherited) setSpecTemplateId(inherited.id);
-  }, [open, editingProduct, categoryId, specTemplateId, specTemplates, categories]);
+    const inherited = categoryId ? findTemplateForCategory(categoryId, specTemplates, categories) : undefined;
+    const bySpecs = findBestTemplateBySpecs(specTemplates, specValues);
+    const fallback = findDefaultLikeNewTemplate(specTemplates);
+    const target = inherited ?? bySpecs ?? fallback;
+    if (target) setSpecTemplateId(target.id);
+  }, [open, editingProduct, categoryId, specTemplateId, specTemplates, categories, specValues]);
 
   // Biến thể hiện tại (ref) — để effect nạp tồn kho luôn đọc được danh sách mới nhất
   // mà không cần đưa `variants` vào deps (tránh nạp lại mỗi lần user sửa 1 ô).
@@ -1393,18 +1409,17 @@ export default function ProductsAdminPage() {
                   {sortedProducts.map((prod, index) => {
                     const brand = prod.brand_id ? brandMap.get(prod.brand_id) ?? null : null;
                     const category = prod.category_id ? categoryMap.get(prod.category_id) ?? null : null;
-                    const variantInfo = variantInfoMap.get(prod.id);
                     const cardData: ProductCardData = {
                       id: prod.id,
                       name: prod.name,
                       slug: prod.slug ?? null,
-                      sku: variantInfo?.sku || prod.slug || null,
+                      sku: prod.primary_sku || prod.slug || null,
                       brand_name: brand,
                       category_name: category,
-                      price: variantInfo?.price ?? null,
-                      compare_at_price: variantInfo?.compareAt ?? null,
+                      price: prod.min_price ?? null,
+                      compare_at_price: null,
                       image_url: prod.thumbnail_url ?? null,
-                      stock_qty: null,
+                      stock_qty: prod.total_stock ?? 0,
                       is_active: prod.status === "active" ? true : prod.status === "archived" ? false : null,
                       status: prod.status,
                     };
@@ -1475,10 +1490,10 @@ export default function ProductsAdminPage() {
             }}
             isPending={bulkDeleteProducts.isPending}
           />
-            <Table>
+            <Table className="w-full">
               <TableHeader className="bg-muted/40">
                 <TableRow>
-                  <TableHead className="w-10">
+                  <TableHead className="w-9">
                     <Checkbox
                       checked={allOnPageSelected}
                       onCheckedChange={() => selection.toggleAll(pageIds)}
@@ -1490,15 +1505,15 @@ export default function ProductsAdminPage() {
                       }}
                     />
                   </TableHead>
-                  <TableHead className="w-14">STT</TableHead>
-                  <TableHead className="min-w-[260px]">Sản phẩm</TableHead>
-                  <TableHead className="w-[140px]">Mã/SKU đại diện</TableHead>
-                  <TableHead className="w-[160px]">Thương hiệu</TableHead>
-                  <TableHead className="w-[160px]">Danh mục</TableHead>
-                  <TableHead className="w-[120px] text-right">Giá bán</TableHead>
-                  <TableHead className="w-[80px] text-center">Biến thể</TableHead>
-                  <TableHead className="w-[120px]">Trạng thái</TableHead>
-                  <TableHead className="w-[110px] text-right">Hành động</TableHead>
+                  <TableHead className="hidden lg:table-cell w-11">STT</TableHead>
+                  <TableHead className="min-w-0">Sản phẩm</TableHead>
+                  <TableHead className="hidden 2xl:table-cell w-[130px]">Mã/SKU</TableHead>
+                  <TableHead className="hidden xl:table-cell w-[115px]">Thương hiệu</TableHead>
+                  <TableHead className="hidden xl:table-cell w-[130px]">Danh mục</TableHead>
+                  <TableHead className="w-[110px] text-right">Giá bán</TableHead>
+                  <TableHead className="hidden 2xl:table-cell w-[76px] text-center">Biến thể</TableHead>
+                  <TableHead className="w-[130px]">Trạng thái</TableHead>
+                  <TableHead className="w-[92px] text-right">Hành động</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1530,11 +1545,19 @@ export default function ProductsAdminPage() {
                     const b = prod.brand_id ? brandMap.get(prod.brand_id) : null;
                     const c = prod.category_id ? categoryMap.get(prod.category_id) : null;
                     const variantsCount = prod.variants_count ?? 0;
-                    const variantInfo = variantInfoMap.get(prod.id);
-                    const minPrice = variantInfo?.price ?? null;
+                    const totalStock = prod.total_stock ?? 0;
+                    const isOutOfStock = totalStock <= 0;
+                    const minPrice = prod.min_price ?? null;
                     const checked = selection.isSelected(prod.id);
                     return (
-                      <TableRow key={prod.id} data-state={checked ? "selected" : undefined} className="group">
+                      <TableRow
+                        key={prod.id}
+                        data-state={checked ? "selected" : undefined}
+                        className={cn(
+                          "group",
+                          isOutOfStock && "bg-rose-50/70 hover:bg-rose-100/70 dark:bg-rose-950/20",
+                        )}
+                      >
                         <TableCell>
                           <Checkbox
                             checked={checked}
@@ -1542,37 +1565,49 @@ export default function ProductsAdminPage() {
                             aria-label={`Chọn ${prod.name}`}
                           />
                         </TableCell>
-                        <TableCell className="text-muted-foreground tabular-nums">{(page - 1) * 20 + index + 1}</TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
+                        <TableCell className="hidden lg:table-cell text-muted-foreground tabular-nums">{(page - 1) * 20 + index + 1}</TableCell>
+                        <TableCell className="max-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             {prod.thumbnail_url ? (
-                              <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-md border bg-muted">
-                                <Image src={prod.thumbnail_url} alt="" width={44} height={44} className="h-full w-full object-cover" />
+                              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md border bg-muted">
+                                <Image src={prod.thumbnail_url} alt="" width={40} height={40} className="h-full w-full object-cover" />
                               </div>
                             ) : (
-                              <div className="h-11 w-11 shrink-0 rounded-md border bg-muted flex items-center justify-center text-[10px] text-muted-foreground">N/A</div>
+                              <div className="h-10 w-10 shrink-0 rounded-md border bg-muted flex items-center justify-center text-[10px] text-muted-foreground">N/A</div>
                             )}
-                            <div className="min-w-0">
-                              <div className="font-semibold leading-tight line-clamp-1">{prod.name}</div>
-                              {prod.short_description ? (
-                                <div className="text-xs text-muted-foreground line-clamp-1">{prod.short_description}</div>
-                              ) : (
-                                <div className="text-xs italic text-muted-foreground/60">Chưa có mô tả ngắn</div>
-                              )}
+                            <div className="min-w-0 flex-1">
+                              <div className="font-semibold leading-tight truncate">{prod.name}</div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                                {prod.short_description ? (
+                                  <span className="truncate">{prod.short_description}</span>
+                                ) : null}
+                                {/* Khi màn hình hẹp (< xl), hiện gọn thương hiệu & danh mục ngay dưới tên SP */}
+                                {(b || c) && (
+                                  <span className="xl:hidden truncate text-[11px] text-muted-foreground/80">
+                                    {[b, c].filter(Boolean).join(" · ")}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">{prod.slug ?? "-"}</TableCell>
-                        <TableCell>{b ?? <span className="text-xs italic text-muted-foreground/60">—</span>}</TableCell>
-                        <TableCell>{c ?? <span className="text-xs italic text-muted-foreground/60">—</span>}</TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="hidden 2xl:table-cell font-mono text-xs text-muted-foreground max-w-[130px] truncate">
+                          {prod.primary_sku || prod.slug || "-"}
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell max-w-[115px] truncate">
+                          {b ?? <span className="text-xs italic text-muted-foreground/60">—</span>}
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell max-w-[130px] truncate">
+                          {c ?? <span className="text-xs italic text-muted-foreground/60">—</span>}
+                        </TableCell>
+                        <TableCell className="text-right whitespace-nowrap">
                           {minPrice != null ? (
                             <div className="font-semibold tabular-nums text-foreground">{formatCurrency(minPrice)}</div>
                           ) : (
                             <span className="text-xs italic text-muted-foreground/60">Liên hệ</span>
                           )}
                         </TableCell>
-                        <TableCell className="text-center">
+                        <TableCell className="hidden 2xl:table-cell text-center">
                           {variantsCount > 0 ? (
                             <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary tabular-nums">
                               {variantsCount}
@@ -1584,20 +1619,31 @@ export default function ProductsAdminPage() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <span className={cn(
-                            "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold",
-                            prod.status === "active" && "bg-emerald-100 text-emerald-700",
-                            prod.status === "archived" && "bg-zinc-100 text-zinc-600",
-                            (prod.status === "draft" || !prod.status) && "bg-amber-100 text-amber-700",
-                          )}>
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className={cn(
-                              "h-1.5 w-1.5 rounded-full",
-                              prod.status === "active" && "bg-emerald-500",
-                              prod.status === "archived" && "bg-zinc-400",
-                              (prod.status === "draft" || !prod.status) && "bg-amber-500",
-                            )} />
-                            {prod.status === "active" ? "Đang bán" : prod.status === "archived" ? "Ngừng bán" : "Nháp"}
-                          </span>
+                              "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold",
+                              prod.status === "active" && "bg-emerald-100 text-emerald-700",
+                              prod.status === "archived" && "bg-zinc-100 text-zinc-600",
+                              (prod.status === "draft" || !prod.status) && "bg-amber-100 text-amber-700",
+                            )}>
+                              <span className={cn(
+                                "h-1.5 w-1.5 rounded-full",
+                                prod.status === "active" && "bg-emerald-500",
+                                prod.status === "archived" && "bg-zinc-400",
+                                (prod.status === "draft" || !prod.status) && "bg-amber-500",
+                              )} />
+                              {prod.status === "active" ? "Đang bán" : prod.status === "archived" ? "Ngừng bán" : "Nháp"}
+                            </span>
+                            {isOutOfStock ? (
+                              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
+                                Hết hàng (0)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-200">
+                                Tồn: {totalStock}
+                              </span>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1.5">

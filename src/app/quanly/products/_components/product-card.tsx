@@ -67,6 +67,8 @@ export function ProductCard({ product, index, onEdit, onDelete }: ProductCardPro
         className={cn(
           "group relative flex flex-col overflow-hidden transition-all duration-200",
           "hover:shadow-lg hover:-translate-y-0.5",
+          outOfStock &&
+            "border-2 border-rose-400/90 bg-rose-50/40 ring-1 ring-rose-500/20 dark:border-rose-700/80 dark:bg-rose-950/20",
         )}
       >
         {/* Ảnh + overlay + hover actions */}
@@ -78,7 +80,10 @@ export function ProductCard({ product, index, onEdit, onDelete }: ProductCardPro
               fill
               unoptimized
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-              className="object-cover transition-transform duration-300 group-hover:scale-105"
+              className={cn(
+                "object-cover transition-transform duration-300 group-hover:scale-105",
+                outOfStock && "opacity-75 grayscale-[30%]",
+              )}
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-muted-foreground">
@@ -89,15 +94,22 @@ export function ProductCard({ product, index, onEdit, onDelete }: ProductCardPro
           {/* Gradient overlay phía dưới */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
 
-          {/* Badge trạng thái góc trên trái */}
-          <div className="absolute left-2 top-2 flex flex-col gap-1">
+          {/* Badge trạng thái góc trên trái (dịch sang phải né checkbox left-2) */}
+          <div className="absolute left-10 top-2 flex flex-col gap-1">
             {outOfStock ? (
-              <Badge variant="destructive" className="shadow-sm">
-                Hết hàng
+              <Badge
+                variant="destructive"
+                className="bg-rose-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white shadow-md ring-2 ring-white/80"
+              >
+                Hết hàng (0)
               </Badge>
             ) : isArchived || isInactive ? (
               <Badge variant="secondary" className="shadow-sm">
                 Ngừng bán
+              </Badge>
+            ) : stock !== null ? (
+              <Badge className="bg-emerald-600/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm hover:bg-emerald-600">
+                Tồn: {stock}
               </Badge>
             ) : null}
           </div>

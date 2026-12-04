@@ -8,8 +8,17 @@ type SettingRow = {
   value: unknown;
 };
 
+const HERO_CACHE_TTL_MS = 60_000;
+let heroCache: { data: HomepageHeroSetting; expiresAt: number } | null = null;
+
 export async function GET() {
   try {
+    if (heroCache && Date.now() < heroCache.expiresAt) {
+      return NextResponse.json(heroCache.data, {
+        headers: { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" },
+      });
+    }
+
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("settings")
@@ -33,7 +42,11 @@ export async function GET() {
       setting = row.value as HomepageHeroSetting;
     }
 
-    return NextResponse.json(setting ?? ({ template: 0 } as HomepageHeroSetting));
+    const result = setting ?? ({ template: 0 } as HomepageHeroSetting);
+    heroCache = { data: result, expiresAt: Date.now() + HERO_CACHE_TTL_MS };
+    return NextResponse.json(result, {
+      headers: { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" },
+    });
   } catch {
     return NextResponse.json({ template: 0 } as HomepageHeroSetting);
   }

@@ -60,10 +60,20 @@ function toOptions(
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "vi"));
 }
 
+const FILTERS_CACHE_TTL_MS = 60_000;
+const filtersCache = new Map<string, { data: ProductFilters; expiresAt: number }>();
+
 export async function GET(req: NextRequest) {
   // kind= → trả filter rỗng cho kind đó. kind không truyền → trả đầy đủ
   // (giữ backward-compat cho callers cũ như mega-menu header cần cả 2 nhóm).
   const kind = parseProductKind(req.nextUrl.searchParams.get("kind"));
+  const cacheKey = kind ?? "__all__";
+  const cached = filtersCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return NextResponse.json(cached.data, {
+      headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=180" },
+    });
+  }
 
   const empty: ProductFilters = {
     brands: [],
@@ -275,7 +285,10 @@ export async function GET(req: NextRequest) {
       priceRange: { min: priceMin === Infinity ? 0 : priceMin, max: priceMax },
     };
 
-    return NextResponse.json(result);
+    filtersCache.set(cacheKey, { data: result, expiresAt: Date.now() + FILTERS_CACHE_TTL_MS });
+    return NextResponse.json(result, {
+      headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=180" },
+    });
   } catch {
     return NextResponse.json(empty);
   }

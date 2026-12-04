@@ -199,6 +199,22 @@ const DEFAULT_SETTINGS: StoreSettings = {
  * @param options.fetchOnMount - Whether to fetch on mount (default: true)
  * @param options.refreshInterval - How often to refresh in ms (default: 24h)
  */
+let inFlightStoreFetch: Promise<StoreSettings> | null = null;
+
+async function fetchStoreSettingsDeduped(): Promise<StoreSettings> {
+  if (!inFlightStoreFetch) {
+    inFlightStoreFetch = fetch("/api/public/store-info", { cache: "no-store" })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<StoreSettings>;
+      })
+      .finally(() => {
+        inFlightStoreFetch = null;
+      });
+  }
+  return inFlightStoreFetch;
+}
+
 export function useStoreSettings(options?: { fetchOnMount?: boolean; refreshInterval?: number }) {
   const { fetchOnMount = true, refreshInterval = CACHE_DURATION_MS } = options ?? {};
   
@@ -231,18 +247,9 @@ export function useStoreSettings(options?: { fetchOnMount?: boolean; refreshInte
       }
     }
 
-    // Fetch from API
+    // Fetch from API (deduped across concurrent mounts)
     try {
-      const response = await fetch("/api/public/store-info", {
-        signal: abortControllerRef.current.signal,
-        cache: "no-store", // Don't use Next.js fetch cache
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const data: StoreSettings = await response.json();
+      const data = await fetchStoreSettingsDeduped();
 
       // Save to localStorage cache
       saveToCache(data);

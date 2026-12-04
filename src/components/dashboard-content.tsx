@@ -1333,8 +1333,8 @@ export function DashboardContent() {
   const q = useQuery({
     queryKey: ["dashboard-stats-v3"],
     queryFn: () => httpGet<DashboardData>("/v1/dashboard/stats"),
-    refetchInterval: 60_000,
-    staleTime: 30_000,
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   if (q.isLoading) return <LoadingState />;

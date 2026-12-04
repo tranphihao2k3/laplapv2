@@ -176,20 +176,6 @@ export function ProductInfo({ product, consultPhone }: Props) {
             {tag}
           </span>
         ))}
-        <span className="ml-auto inline-flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-            <span className="font-semibold text-foreground">{meta.rating.toFixed(1)}</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <TrendingUp className="h-3.5 w-3.5" />
-            <span className="font-semibold text-foreground">{meta.sold}+</span> đã bán
-          </span>
-          <span className="hidden items-center gap-1 sm:inline-flex">
-            <Eye className="h-3.5 w-3.5" />
-            <span className="font-semibold text-foreground">{meta.views.toLocaleString("vi-VN")}</span>
-          </span>
-        </span>
       </div>
 
       {/* Name */}

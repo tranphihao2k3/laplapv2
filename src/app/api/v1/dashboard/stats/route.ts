@@ -33,9 +33,15 @@ function weekBounds(now: Date): { thisStart: string; prevStart: string; prevEnd:
   return { thisStart, prevStart, prevEnd };
 }
 
+const STATS_CACHE_TTL_MS = 60_000;
+let statsCache: { data: unknown; expiresAt: number } | null = null;
+
 export async function GET() {
   try {
     await requireUser();
+    if (statsCache && Date.now() < statsCache.expiresAt) {
+      return ok(statsCache.data);
+    }
     const supabase = await createClient();
 
     // ---------GROUP 1: KPI tổng quan ----------
@@ -724,6 +730,7 @@ export async function GET() {
       },
     };
 
+    statsCache = { data: payload, expiresAt: Date.now() + STATS_CACHE_TTL_MS };
     return ok(payload);
   } catch (e) {
     return handleError(e);

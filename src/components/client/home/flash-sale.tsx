@@ -133,9 +133,9 @@ function shuffleProducts<T>(items: T[]): T[] {
 }
 
 export function FlashSale() {
-  const { data, isLoading } = useHomeProducts({ sort: "newest", limit: 24 });
-  const rawProducts = data?.items ?? [];
-  const [pool, setPool] = useState<typeof rawProducts>([]);
+  const { data, isLoading } = useHomeProducts({ sort: "newest", limit: 12 });
+  const rawItems = data?.items;
+  const [pool, setPool] = useState<NonNullable<typeof rawItems>>([]);
   const [batchIndex, setBatchIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const { h, m, s } = useCountdown(5);
@@ -143,15 +143,15 @@ export function FlashSale() {
   const [pulseSec, setPulseSec] = useState(false);
 
   useEffect(() => {
-    if (rawProducts.length === 0) {
-      setPool([]);
+    if (!rawItems || rawItems.length === 0) {
+      setPool((prev) => (prev.length === 0 ? prev : []));
       return;
     }
-    const inStock = rawProducts.filter((p) => p.inStock !== false);
-    const source = inStock.length >= VISIBLE_COUNT ? inStock : rawProducts;
+    const inStock = rawItems.filter((p) => p.inStock !== false);
+    const source = inStock.length >= VISIBLE_COUNT ? inStock : rawItems;
     setPool(shuffleProducts(source));
     setBatchIndex(0);
-  }, [rawProducts]);
+  }, [rawItems]);
 
   useEffect(() => {
     if (pool.length <= VISIBLE_COUNT || isPaused) return;
@@ -181,7 +181,7 @@ export function FlashSale() {
   const totalBatches = Math.ceil(pool.length / VISIBLE_COUNT);
   const activeBatch = totalBatches > 0 ? batchIndex % totalBatches : 0;
 
-  if (!isLoading && rawProducts.length === 0) return null;
+  if (!isLoading && (!rawItems || rawItems.length === 0)) return null;
 
   return (
     <section className="container py-12 sm:py-16">

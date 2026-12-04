@@ -20,7 +20,7 @@
 
 export function applyFilters<Q>(q: Q, filters: Record<string, unknown> | null | undefined): Q {
   if (!filters) return q;
-  const builder = q as any;
+  let builder = q as any;
   for (const [k, v] of Object.entries(filters)) {
     if (v === null || v === undefined || v === "") continue;
 
@@ -32,30 +32,38 @@ export function applyFilters<Q>(q: Q, filters: Record<string, unknown> | null | 
         .filter(Boolean);
       if (arr.length === 0) continue;
       if (arr.length === 1) {
-        return builder.eq(col, arr[0]) as Q;
+        builder = builder.eq(col, arr[0]);
+      } else {
+        builder = builder.in(col, arr);
       }
-      return builder.in(col, arr) as Q;
+      continue;
     }
     if (k.endsWith("__neq")) {
-      return builder.neq(k.slice(0, -5), String(v)) as Q;
+      builder = builder.neq(k.slice(0, -5), String(v));
+      continue;
     }
     if (k.endsWith("__gt")) {
-      return builder.gt(k.slice(0, -4), String(v)) as Q;
+      builder = builder.gt(k.slice(0, -4), String(v));
+      continue;
     }
     if (k.endsWith("__gte")) {
-      return builder.gte(k.slice(0, -5), String(v)) as Q;
+      builder = builder.gte(k.slice(0, -5), String(v));
+      continue;
     }
     if (k.endsWith("__lt")) {
-      return builder.lt(k.slice(0, -3), String(v)) as Q;
+      builder = builder.lt(k.slice(0, -3), String(v));
+      continue;
     }
     if (k.endsWith("__lte")) {
-      return builder.lte(k.slice(0, -4), String(v)) as Q;
+      builder = builder.lte(k.slice(0, -4), String(v));
+      continue;
     }
     if (k.endsWith("__ilike")) {
-      return builder.ilike(k.slice(0, -7), String(v)) as Q;
+      builder = builder.ilike(k.slice(0, -7), String(v));
+      continue;
     }
 
-    return builder.eq(k, v as string | number | boolean) as Q;
+    builder = builder.eq(k, v as string | number | boolean);
   }
-  return q;
+  return builder as Q;
 }
