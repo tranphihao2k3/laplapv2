@@ -162,6 +162,10 @@ export function ProductCardV2({
     const ok = toggleCompare(item);
     if (!ok) {
       toast.info("Danh sách so sánh đã đầy (tối đa 3 máy). Hãy bỏ bớt 1 máy trước.");
+    } else if (inCompare) {
+      toast.info(`Đã bỏ "${product.name}" khỏi danh sách so sánh`);
+    } else {
+      toast.success(`Đã thêm "${product.name}" vào so sánh`);
     }
   };
 
@@ -182,7 +186,7 @@ export function ProductCardV2({
       <Link
         href={`/products/${product.slug}`}
         aria-label={product.name}
-        className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+        className="absolute inset-0 z-[1] rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
       />
 
       {/* Clean Studio Image Area */}
@@ -253,7 +257,7 @@ export function ProductCardV2({
       </div>
 
       {/* Card Body */}
-      <div className="relative z-0 flex flex-1 flex-col gap-2 p-3">
+      <div className="flex flex-1 flex-col gap-2 p-3">
         {/* Title */}
         <h3 className="line-clamp-2 min-h-[36px] text-[13px] font-semibold leading-[1.38] text-slate-800 transition-colors group-hover:text-sky-700 dark:text-foreground">
           {product.name}

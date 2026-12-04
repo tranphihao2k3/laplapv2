@@ -1,6 +1,7 @@
 ﻿import type { Metadata } from "next";
 import { getStoreInfoForRequest } from "@/lib/request-shop";
 import { RepairServicesClient } from "./repair-services-client";
+import { StoreMapSection } from "@/components/client/shared/store-map-section";
 
 export async function generateMetadata(): Promise<Metadata> {
   const store = await getStoreInfoForRequest();
@@ -30,5 +31,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function RepairServicesPage() {
-  return <RepairServicesClient />;
+  return (
+    <div className="bg-[#f6f9fd] pb-8 dark:bg-background">
+      <RepairServicesClient />
+      <StoreMapSection
+        title="Bản đồ trung tâm sửa chữa & nâng cấp"
+        subtitle="Mang laptop trực tiếp đến cửa hàng để kỹ thuật viên kiểm tra miễn phí, vệ sinh và nâng cấp lấy liền."
+      />
+    </div>
+  );
 }

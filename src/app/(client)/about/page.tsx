@@ -12,6 +12,7 @@ import { env } from "@/lib/env";
 import { getStoreInfoForRequest } from "@/lib/request-shop";
 import { getPageBlocks } from "@/lib/page-blocks";
 import { BlockRenderer } from "@/components/client/about/block-renderer";
+import { StoreMapSection } from "@/components/client/shared/store-map-section";
 
 const SITE = env.NEXT_PUBLIC_APP_URL;
 
@@ -71,6 +72,11 @@ export default async function AboutPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <BlockRenderer blocks={blocks} />
+      <StoreMapSection
+        title="Địa chỉ & Bản đồ cửa hàng"
+        subtitle="Ghé thăm trực tiếp showroom của chúng tôi tại Cần Thơ."
+        className="pt-8"
+      />
     </div>
   );
 }

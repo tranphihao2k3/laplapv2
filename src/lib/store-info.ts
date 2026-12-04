@@ -171,14 +171,8 @@ export const getStoreInfo = cache(
       const supabase = createAdminClient();
       const { data } = await supabase
         .from("settings")
-        .select("key,value,group_name")
+        .select("key,value,group_name,shop_id")
         .in("group_name", ["store", "legal", "contact"])
-        // ORDER BY bắt buộc: query không có ORDER BY nên thứ tự row trả về
-        // không xác định → nếu cùng một key tồn tại ở 2 group thì "winner"
-        // là ngẫu nhiên mỗi request (lúc đọc lại có thể ra giá trị khác).
-        // Sắp xếp group → key → id để thứ tự luôn ổn định.
-        // Với group, group "store" đứng sau "legal"/"contact" nên khi trùng key
-        // thì giá trị của group "store" được ưu tiên (set sau cùng).
         .order("group_name", { ascending: true })
         .order("key", { ascending: true })
         .order("id", { ascending: true });
@@ -187,25 +181,47 @@ export const getStoreInfo = cache(
         key: string | null;
         value: unknown;
         group_name?: string | null;
+        shop_id?: string | null;
       }>;
 
-      // 2 map riêng biệt:
-      //  - `rawMap` giữ nguyên kiểu gốc (object/array/string) cho các key JSON
-      //    (opening_hours, contact_channels, social_links).
-      //  - `map` chỉ chứa giá trị scalar đã ép thành chuỗi cho các field phẳng
-      //    (name, phone, address, legal.*).
-      // Trước đây tất cả value đều đi qua `asString`, khiến object/array bị
-      // vứt bỏ → opening_hours/social_links/contact_channels luôn rơi về
-      // DEFAULTS và phần "Giờ mở cửa" không bao giờ cập nhật từ Settings.
+      // Giá trị seed mặc định cũ (tránh trường hợp bảng settings còn bản ghi trùng
+      // từ thời multi-shop/seed có UUID lớn hơn ghi đè lên giá trị thật Admin đã lưu).
+      const SEED_PLACEHOLDERS = new Set<string>([
+        "https://online.gov.vn/Home/App/Details/PLACEHOLDER",
+        "1800123456",
+        "2025-01-01",
+        "2019-03-15",
+        "Sở Kế hoạch và Đầu tư thành phố Cần Thơ",
+        "CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ LAPTOP THÀNH VÕ",
+      ]);
+
       const rawMap = new Map<string, unknown>();
       for (const r of rows) {
-        if (r.key) rawMap.set(r.key, r.value);
+        if (!r.key) continue;
+        const valStr = typeof r.value === "string" ? r.value.trim() : "";
+        const isSeedPlaceholder =
+          valStr.includes("PLACEHOLDER") || SEED_PLACEHOLDERS.has(valStr);
+        // Nếu đã có giá trị thật cho key này thì không cho bản ghi seed cũ ghi đè
+        if (isSeedPlaceholder && rawMap.has(r.key)) {
+          continue;
+        }
+        // Ngược lại, nếu giá trị đang giữ trong map là seed cũ và bản ghi mới là giá trị thật → ghi đè
+        rawMap.set(r.key, r.value);
       }
       const map = new Map<string, string>();
       for (const [k, v] of rawMap) {
         const val = asString(v);
         if (val) map.set(k, val);
       }
+
+      const resolvedPhone = map.get("phone") ?? DEFAULTS.phone;
+      const resolvedHotline = map.get("hotline") ?? resolvedPhone;
+      const resolvedEmail = map.get("email") ?? DEFAULTS.email;
+      const rawContentPhone = map.get("legal.content_manager_phone");
+      const contentManagerPhone =
+        rawContentPhone && rawContentPhone !== "1900 1234"
+          ? rawContentPhone
+          : resolvedHotline;
 
       const legal: LegalInfo = {
         business_name: map.get("legal.business_name") ?? DEFAULTS_LEGAL.business_name,
@@ -224,10 +240,9 @@ export const getStoreInfo = cache(
         legal_representative_title:
           map.get("legal.legal_representative_title") ??
           DEFAULTS_LEGAL.legal_representative_title,
-        content_manager_phone:
-          map.get("legal.content_manager_phone") ?? DEFAULTS_LEGAL.content_manager_phone,
+        content_manager_phone: contentManagerPhone,
         content_manager_email:
-          map.get("legal.content_manager_email") ?? DEFAULTS_LEGAL.content_manager_email,
+          map.get("legal.content_manager_email") ?? resolvedEmail,
         bo_cong_thuong_url:
           map.get("legal.bo_cong_thuong_url") ?? DEFAULTS_LEGAL.bo_cong_thuong_url,
         bo_cong_thuong_notified_at:
@@ -235,10 +250,37 @@ export const getStoreInfo = cache(
           DEFAULTS_LEGAL.bo_cong_thuong_notified_at,
       };
 
+      const zaloDigits = resolvedHotline.replace(/[^\d]/g, "");
+
+      const dynamicDefaultChannels: ContactChannel[] = [
+        { icon: "phone", label: "Hotline bán hàng", value: resolvedHotline, type: "phone" },
+        { icon: "headphones", label: "Hỗ trợ kỹ thuật", value: resolvedHotline, type: "phone" },
+        {
+          icon: "message-circle",
+          label: "Zalo tư vấn",
+          value: resolvedHotline,
+          link: zaloDigits ? `https://zalo.me/${zaloDigits}` : undefined,
+          type: "zalo",
+        },
+        { icon: "mail", label: "Email", value: resolvedEmail, type: "email" },
+      ];
+
       // Parse contact settings (stored as JSON object hoặc JSON string)
-      const contact_channels =
-        asJson<ContactChannel[]>(rawMap.get("contact_channels")) ??
-        DEFAULTS.contact_channels;
+      const parsedChannels = asJson<ContactChannel[]>(rawMap.get("contact_channels"));
+      const contact_channels = (parsedChannels ?? dynamicDefaultChannels).map((ch) => {
+        const val = (ch.value ?? "").trim();
+        if (val === "1900 1234" || val === "0901 234 567") {
+          return {
+            ...ch,
+            value: resolvedHotline,
+            link:
+              ch.type === "zalo" && zaloDigits
+                ? `https://zalo.me/${zaloDigits}`
+                : ch.link,
+          };
+        }
+        return ch;
+      });
       const opening_hours =
         asJson<OpeningHours>(rawMap.get("opening_hours")) ?? DEFAULTS.opening_hours;
       const social_links =
@@ -248,9 +290,9 @@ export const getStoreInfo = cache(
         name: map.get("name") ?? DEFAULTS.name,
         description: map.get("description") ?? DEFAULTS.description,
         address: map.get("address") ?? DEFAULTS.address,
-        phone: map.get("phone") ?? DEFAULTS.phone,
-        email: map.get("email") ?? DEFAULTS.email,
-        hotline: map.get("hotline") ?? DEFAULTS.hotline,
+        phone: resolvedPhone,
+        email: resolvedEmail,
+        hotline: resolvedHotline,
         warranty_months: parseInt(map.get("warranty_months") ?? "") || DEFAULTS.warranty_months,
         return_policy_days: parseInt(map.get("return_policy_days") ?? "") || DEFAULTS.return_policy_days,
         shipping_info: map.get("shipping_info") ?? DEFAULTS.shipping_info,

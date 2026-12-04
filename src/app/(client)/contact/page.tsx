@@ -78,46 +78,32 @@ export default async function ContactPage() {
   }
 
   return (
-    <div className="pb-20">
-      {/* Hero */}
-      <section className="container pt-6 md:pt-10">
-        <Reveal variant="clip-up">
-          <div className="relative overflow-hidden rounded-[2.5rem] border border-slate-200 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 px-8 py-16 text-center shadow-sm md:px-16 md:py-24 dark:border-slate-800">
-            <div
-              className="absolute inset-0 opacity-[0.03] pointer-events-none"
-              style={{
-                backgroundImage:
-                  "linear-gradient(to right,#fff 1px,transparent 1px),linear-gradient(to bottom,#fff 1px,transparent 1px)",
-                backgroundSize: "48px 48px",
-              }}
-            />
-            <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-blue-500/20 blur-[100px]" />
-            <div className="pointer-events-none absolute -bottom-20 -right-20 h-72 w-72 rounded-full bg-emerald-500/15 blur-[100px]" />
+    <div className="min-h-screen bg-[#f6f9fd] pb-20 dark:bg-background">
+      {/* Luminous Sapphire Hero */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#0b4f8a] via-[#1565c0] to-[#0284c7] py-12 text-white md:py-16">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right,#fff 1px,transparent 1px),linear-gradient(to bottom,#fff 1px,transparent 1px)",
+            backgroundSize: "36px 36px",
+          }}
+        />
+        <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-sky-300/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -right-20 h-72 w-72 rounded-full bg-cyan-200/20 blur-3xl" />
 
-            <div className="relative z-10 mx-auto max-w-3xl">
-              <Reveal variant="fade-up" delay={150}>
-                <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300 backdrop-blur-md">
-                  <MessageCircle className="h-3.5 w-3.5 text-emerald-400" /> Liên hệ với chúng tôi
-                </span>
-              </Reveal>
-              <Reveal variant="slide-split" delay={250}>
-                <h1 className="mt-6 text-4xl font-extrabold leading-[1.1] tracking-tight text-white md:text-6xl">
-                  Chúng tôi sẵn sàng
-                  <br />
-                  <span className="bg-gradient-to-r from-emerald-400 to-blue-400 bg-clip-text text-transparent">
-                    lắng nghe bạn.
-                  </span>
-                </h1>
-              </Reveal>
-              <Reveal variant="fade-up" delay={350}>
-                <p className="mx-auto mt-6 max-w-2xl text-base font-medium leading-relaxed text-slate-300 md:text-lg">
-                  Mọi thắc mắc về sản phẩm, đơn hàng, bảo hành — đội ngũ {store.name} phản hồi trong
-                  vòng 24 giờ làm việc.
-                </p>
-              </Reveal>
-            </div>
-          </div>
-        </Reveal>
+        <div className="container relative z-10 mx-auto max-w-3xl text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-md">
+            <MessageCircle className="h-3.5 w-3.5 text-amber-200" /> Liên hệ với chúng tôi
+          </span>
+          <h1 className="mt-4 text-3xl font-extrabold leading-tight tracking-tight text-white md:text-5xl">
+            Chúng tôi sẵn sàng{" "}
+            <span className="text-amber-200">lắng nghe bạn</span>
+          </h1>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-white/90 md:text-base">
+            Mọi thắc mắc về sản phẩm, đơn hàng, trả góp hay bảo hành — đội ngũ {store.name} luôn sẵn sàng hỗ trợ nhanh chóng.
+          </p>
+        </div>
       </section>
 
       {/* Quick contact channels */}
@@ -166,12 +152,13 @@ export default async function ContactPage() {
                     <p className="font-semibold text-foreground">
                       {store.legal?.business_name || store.name}
                     </p>
-                    {(store.legal?.tax_id || store.legal?.business_registration_number) && (
+                    {store.legal?.tax_id && (
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {store.legal?.tax_id ? `MST: ${store.legal.tax_id}` : ""}
-                        {store.legal?.tax_id && store.legal?.business_registration_number ? " · " : ""}
-                        {store.legal?.business_registration_number
-                          ? `ĐKKD: ${store.legal.business_registration_number}`
+                        MST: {store.legal.tax_id}
+                        {store.legal.business_registration_number &&
+                        store.legal.business_registration_number !== "1800123456" &&
+                        store.legal.business_registration_number !== store.legal.tax_id
+                          ? ` · ĐKKD: ${store.legal.business_registration_number}`
                           : ""}
                       </p>
                     )}

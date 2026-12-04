@@ -4,6 +4,7 @@ import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Calculator } from "lucide-react";
 import { InstallmentCalculatorContent } from "@/components/client/product/installment-calculator-content";
+import { StoreMapSection } from "@/components/client/shared/store-map-section";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -99,14 +100,20 @@ function CalculatorPage() {
 
 export default function TraGopPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-500">
-          Đang tải…
-        </div>
-      }
-    >
-      <CalculatorPage />
-    </Suspense>
+    <div className="bg-[#f6f9fd] pb-8 dark:bg-background">
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-500">
+            Đang tải…
+          </div>
+        }
+      >
+        <CalculatorPage />
+      </Suspense>
+      <StoreMapSection
+        title="Làm hồ sơ trả góp trực tiếp tại cửa hàng"
+        subtitle="Hỗ trợ duyệt hồ sơ nhanh 15–30 phút bằng CCCD hoặc thẻ tín dụng 0% lãi suất."
+      />
+    </div>
   );
 }

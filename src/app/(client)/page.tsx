@@ -7,6 +7,7 @@ import { PriceRangeSection } from "@/components/client/home/price-range-section"
 import { ServiceCards } from "@/components/client/home/service-cards";
 import { Testimonials } from "@/components/client/home/testimonials";
 import { ContactCta } from "@/components/client/home/contact-cta";
+import { StoreMapSection } from "@/components/client/shared/store-map-section";
 import { getHomeInitialLaptops } from "@/lib/home/get-home-initial-data";
 
 export const revalidate = 60;
@@ -48,6 +49,10 @@ export default async function ClientHomePage() {
       <PriceRangeSection />
       <ServiceCards />
       <Testimonials />
+      <StoreMapSection
+        title="Ghé cửa hàng xem & test máy trực tiếp"
+        subtitle="Xem đường đi trên Google Maps để đến cửa hàng kiểm tra máy, nâng cấp linh kiện hoặc bảo hành nhanh."
+      />
       <ContactCta />
     </div>
   );

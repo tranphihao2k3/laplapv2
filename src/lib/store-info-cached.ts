@@ -30,7 +30,7 @@ export const getStoreInfoCached = unstable_cache(
   async (shopId?: string | null): Promise<StoreInfo> => {
     return getStoreInfo(shopId);
   },
-  ["store-info-v2"],
+  ["store-info-v7"],
   {
     revalidate: 3600, // 1 hour
     tags: ["store-info", "store-legal", "store-contact"],

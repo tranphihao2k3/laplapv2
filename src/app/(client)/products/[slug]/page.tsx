@@ -29,6 +29,7 @@ import { RelatedProducts } from "@/components/client/product/related-products";
 import { ProductTabs } from "@/components/client/product/product-tabs";
 import { Reveal } from "@/components/client/home/reveal";
 import { ScrollProgressBar } from "@/components/client/product/scroll-progress-bar";
+import { StoreMapSection } from "@/components/client/shared/store-map-section";
 import type { ProductWithVariants } from "@/components/client/product/types";
 import { ShieldCheck, CreditCard, Wrench } from "lucide-react";
 
@@ -521,6 +522,15 @@ export default async function ProductDetailPage({
             <RelatedProducts products={related} />
           </div>
         </Reveal>
+
+        {/* Store Map */}
+        <div className="mt-8 sm:mt-10">
+          <StoreMapSection
+            contained={false}
+            title="Xem & trải nghiệm máy trực tiếp tại cửa hàng"
+            subtitle="Ghé trực tiếp cửa hàng để test màn hình, bàn phím, pin và nhận tư vấn cấu hình phù hợp."
+          />
+        </div>
       </div>
     </div>
   );

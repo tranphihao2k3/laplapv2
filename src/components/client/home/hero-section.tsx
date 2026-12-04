@@ -3,7 +3,6 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   ChevronLeft,
@@ -25,9 +24,8 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import { buildHeroSlide, type HomepageHeroSetting } from "@/lib/homepage-hero";
 import { useHomeFilters, type PublicProduct } from "./use-home-data";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 type SidebarCategory = {
   label: string;
@@ -58,31 +56,118 @@ function pickStyleForCategory(label: string, slug: string): { icon: LucideIcon; 
   return { icon: Laptop, accent: "text-sky-600 bg-sky-50" };
 }
 
-type PromoSlide = {
+type Segment = "macbook" | "gaming" | "office";
+
+function detectSegment(p: PublicProduct): Segment {
+  const text = `${p.name} ${Object.values(p.specs ?? {}).join(" ")}`.toLowerCase();
+  if (/macbook|apple\s*m[1-4]|\bm1\b|\bm2\b|\bm3\b/.test(text)) return "macbook";
+  if (/gaming|rtx|gtx|victus|nitro|bravo|tuf|loq|legion|rog|katana|sword|predator|omen|g15|rx\s?6/.test(text))
+    return "gaming";
+  return "office";
+}
+
+function extractQuickSpecs(specs?: Record<string, string>): string[] {
+  if (!specs) return [];
+  const entries = Object.entries(specs);
+  const pick = (patterns: string[]) => {
+    for (const pat of patterns) {
+      const found = entries.find(([k, v]) => {
+        if (!v || !String(v).trim()) return false;
+        const lk = k.toLowerCase().trim();
+        return lk === pat || lk.includes(pat);
+      });
+      if (found) {
+        return String(found[1])
+          .replace(/intel\s+core\s+/i, "")
+          .replace(/amd\s+ryzen\s+/i, "Ryzen ")
+          .replace(/nvidia\s+geforce\s+/i, "")
+          .trim();
+      }
+    }
+    return null;
+  };
+  return [
+    pick(["cpu", "vi xử lý", "chip"]),
+    pick(["ram", "bộ nhớ"]),
+    pick(["ssd", "storage", "ổ cứng"]),
+    pick(["vga", "gpu", "card đồ họa"]),
+  ].filter((x): x is string => Boolean(x)).slice(0, 3);
+}
+
+type SmartSlide = {
   id: string;
   tag: string;
-  titleLine1: string;
-  titleLine2: string;
+  title: string;
+  accentLine: string;
   subtitle: string;
+  specs: string[];
   cta: string;
   href: string;
+  installmentHref: string;
   giftText: string;
   gradient: string;
-  productImage?: string;
+  product?: PublicProduct;
 };
 
-export function HeroSection({ initialProducts }: { initialProducts?: PublicProduct[] }) {
-  const defaultSlide = useMemo(() => buildHeroSlide(), []);
-  const heroQuery = useQuery<HomepageHeroSetting>({
-    queryKey: ["homepage-hero"],
-    queryFn: async () => {
-      const res = await fetch("/api/public/homepage-hero");
-      if (!res.ok) throw new Error("Không tải được hero banner");
-      return res.json();
-    },
-    staleTime: 5 * 60 * 1000,
-  });
+function buildSlideForProduct(p: PublicProduct, index: number): SmartSlide {
+  const seg = detectSegment(p);
+  const specs = extractQuickSpecs(p.specs);
+  const installmentHref = p.price > 0 ? `/tra-gop?price=${p.price}` : "/tra-gop";
 
+  if (seg === "macbook") {
+    return {
+      id: `slide-${p.id}`,
+      tag: "MACBOOK · MỎNG NHẸ CAO CẤP",
+      title: p.name,
+      accentLine: "Thiết kế sang trọng, pin bền cả ngày",
+      subtitle:
+        "Ngoại hình tuyển chọn đẹp 99%, màn hình sắc nét, bao test 7 ngày đổi trả & hỗ trợ cài đặt trọn đời.",
+      specs,
+      cta: "Xem chi tiết máy",
+      href: `/products/${p.slug}`,
+      installmentHref,
+      giftText: "Tặng combo phụ kiện 400K+",
+      gradient: "from-[#0b4f8a] via-[#1565c0] to-[#0284c7]",
+      product: p,
+    };
+  }
+
+  if (seg === "gaming") {
+    return {
+      id: `slide-${p.id}`,
+      tag: "GAMING · ĐỒ HỌA HIỆU NĂNG CAO",
+      title: p.name,
+      accentLine: "Chiến game mượt, render chuẩn xác",
+      subtitle:
+        "Tản nhiệt mát mẻ, hỗ trợ nâng cấp RAM/SSD lấy liền tại cửa hàng, bảo hành điện tử minh bạch.",
+      specs,
+      cta: "Xem cấu hình chi tiết",
+      href: `/products/${p.slug}`,
+      installmentHref,
+      giftText: "Trả góp 0% · Duyệt 15 phút",
+      gradient: "from-[#1e3a8a] via-[#1d4ed8] to-[#0ea5e9]",
+      product: p,
+    };
+  }
+
+  return {
+    id: `slide-${p.id}`,
+    tag: index === 0 ? "MÁY MỚI VỀ · TUYỂN CHỌN" : "VĂN PHÒNG · SINH VIÊN GIÁ TỐT",
+    title: p.name,
+    accentLine: "Bền bỉ, mượt mà cho học tập & công việc",
+    subtitle:
+      "Kiểm tra 15 bước trước khi lên kệ, cài sẵn Windows & Office miễn phí, bao test 7 ngày an tâm.",
+    specs,
+    cta: "Xem máy này ngay",
+    href: `/products/${p.slug}`,
+    installmentHref,
+    giftText: "Bao test 7 ngày miễn phí",
+    gradient: index % 2 === 0 ? "from-[#0b4f8a] via-[#0284c7] to-[#38bdf8]" : "from-[#0f766e] via-[#0d9488] to-[#2dd4bf]",
+    product: p,
+  };
+}
+
+export function HeroSection({ initialProducts }: { initialProducts?: PublicProduct[] }) {
   const { data: filtersData } = useHomeFilters();
 
   const sidebarCategories = useMemo<SidebarCategory[]>(() => {
@@ -108,72 +193,67 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
     return mapped;
   }, [filtersData]);
 
-  const customHero = useMemo(
-    () => (heroQuery.data ? buildHeroSlide(heroQuery.data) : defaultSlide),
-    [heroQuery.data, defaultSlide],
-  );
+  // Tự động chọn tối đa 3 máy đại diện cho 3 phân khúc khác nhau (Mới nhất, Gaming, MacBook/Văn phòng)
+  const slides = useMemo<SmartSlide[]>(() => {
+    const withImages = (initialProducts ?? []).filter((p) => Boolean(p.image));
+    if (withImages.length === 0) {
+      return [
+        {
+          id: "fallback",
+          tag: "LAPLAP CẦN THƠ · TUYỂN CHỌN",
+          title: "Laptop chuẩn chất,",
+          accentLine: "Hiệu năng vượt tầm giá",
+          subtitle:
+            "Kiểm tra 15 bước trước khi lên kệ, bao test 7 ngày đổi trả và bảo hành tận tâm tại Cần Thơ.",
+          specs: ["Bao test 7 ngày", "Trả góp 0%", "Cài đặt trọn đời"],
+          cta: "Khám phá laptop ngay",
+          href: "/products?kind=laptop",
+          installmentHref: "/tra-gop",
+          giftText: "Tặng combo phụ kiện 400K+",
+          gradient: "from-[#0b4f8a] via-[#0284c7] to-[#38bdf8]",
+        },
+      ];
+    }
 
-  const heroImages = useMemo(
-    () => (initialProducts ?? []).map((p) => p.image).filter((img): img is string => Boolean(img)),
-    [initialProducts],
-  );
+    const picked: PublicProduct[] = [];
+    const usedIds = new Set<string>();
+    const add = (p?: PublicProduct) => {
+      if (p && !usedIds.has(p.id)) {
+        usedIds.add(p.id);
+        picked.push(p);
+      }
+    };
 
-  const slides = useMemo<PromoSlide[]>(
-    () => [
-      {
-        id: "flagship",
-        tag: customHero.eyebrow || "LAPLAP CẦN THƠ · TUYỂN CHỌN",
-        titleLine1: "Laptop chuẩn chất,",
-        titleLine2: "Hiệu năng vượt tầm giá",
-        subtitle:
-          customHero.sub ||
-          "Kiểm tra 15 bước trước khi lên kệ, bao test 7 ngày đổi trả và bảo hành tận tâm tại Cần Thơ.",
-        cta: customHero.cta || "Khám phá laptop ngay",
-        href: customHero.href || "/products?kind=laptop",
-        giftText: "Tặng combo phụ kiện 400K+",
-        gradient: "from-[#0b4f8a] via-[#0284c7] to-[#38bdf8]",
-        productImage: heroImages[0],
-      },
-      {
-        id: "gaming",
-        tag: "GAMING · ĐỒ HỌA · KỸ THUẬT",
-        titleLine1: "Chiến mượt mọi tựa game,",
-        titleLine2: "Render nhanh chuẩn sắc",
-        subtitle:
-          "Đầy đủ các dòng RTX 3050 / 4050 / 4060 màn 144Hz, hỗ trợ nâng cấp RAM & SSD lấy liền.",
-        cta: "Xem laptop hiệu năng cao",
-        href: "/products?kind=laptop&sort=price_desc",
-        giftText: "Trả góp 0% · Duyệt 15 phút",
-        gradient: "from-[#1e3a8a] via-[#1d4ed8] to-[#0ea5e9]",
-        productImage: heroImages[1] ?? heroImages[0],
-      },
-      {
-        id: "student",
-        tag: "SINH VIÊN · VĂN PHÒNG · MỎNG NHẸ",
-        titleLine1: "Mỏng nhẹ tinh tế,",
-        titleLine2: "Bền bỉ suốt ngày dài",
-        subtitle:
-          "Ngoại hình đẹp 99%, pin khỏe, tặng sẵn cài đặt Windows & phần mềm học tập miễn phí trọn đời.",
-        cta: "Chọn máy giá tốt",
-        href: "/products?kind=laptop&sort=price_asc",
-        giftText: "Bao test 7 ngày miễn phí",
-        gradient: "from-[#0f766e] via-[#0d9488] to-[#2dd4bf]",
-        productImage: heroImages[2] ?? heroImages[0],
-      },
-    ],
-    [customHero, heroImages],
-  );
+    // 1. Máy mới nhất vừa lên kệ
+    add(withImages[0]);
+    // 2. Một mẫu Gaming / RTX nổi bật
+    add(withImages.find((p) => !usedIds.has(p.id) && detectSegment(p) === "gaming"));
+    // 3. Một mẫu MacBook hoặc Văn phòng / Mỏng nhẹ
+    add(
+      withImages.find((p) => !usedIds.has(p.id) && detectSegment(p) === "macbook") ??
+        withImages.find((p) => !usedIds.has(p.id) && detectSegment(p) === "office"),
+    );
+    // Bù đủ 3 slide nếu còn máy khác
+    for (const p of withImages) {
+      if (picked.length >= 3) break;
+      add(p);
+    }
+
+    return picked.map((p, idx) => buildSlideForProduct(p, idx));
+  }, [initialProducts]);
 
   const [activeSlide, setActiveSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    if (slides.length <= 1 || paused) return;
     const id = window.setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % slides.length);
     }, 6000);
     return () => window.clearInterval(id);
-  }, [slides.length]);
+  }, [slides.length, paused]);
 
-  const current = slides[activeSlide] ?? slides[0];
+  const current = slides[activeSlide % slides.length] ?? slides[0];
 
   const handlePrev = () => setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length);
   const handleNext = () => setActiveSlide((prev) => (prev + 1) % slides.length);
@@ -250,14 +330,16 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
             </nav>
           </aside>
 
-          {/* Col 2: Bright Luminous Sapphire Hero Slider */}
+          {/* Col 2: Smart Glass Spotlight Hero Slider */}
           <div
+            onMouseEnter={() => setPaused(true)}
+            onMouseLeave={() => setPaused(false)}
             className={cn(
-              "group relative flex min-h-[275px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white shadow-[0_16px_38px_-18px_rgba(2,132,199,0.55)] transition-all duration-500 sm:min-h-[340px] sm:p-7",
+              "group relative flex min-h-[285px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white shadow-[0_16px_38px_-18px_rgba(2,132,199,0.55)] transition-all duration-500 sm:min-h-[346px] sm:p-6",
               current.gradient,
             )}
           >
-            {/* Clean luminous geometric accents */}
+            {/* Soft geometric accents */}
             <div className="pointer-events-none absolute -right-16 -top-16 h-72 w-72 rounded-full bg-white/20 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-20 left-10 h-56 w-56 rounded-full bg-cyan-200/20 blur-3xl" />
             <div
@@ -276,55 +358,96 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
                 {current.tag}
               </span>
               <span className="hidden rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white/95 backdrop-blur-sm sm:inline">
-                Bảo hành uy tín · Cần Thơ
+                Ảnh thật tại cửa hàng
               </span>
             </div>
 
-            {/* Center Content: Clean Modern Typography + Floating Laptop */}
-            <div className="relative z-10 my-auto grid grid-cols-1 items-center gap-4 py-3 sm:grid-cols-[1.2fr_0.95fr]">
-              <div className="space-y-3">
-                <h1 className="text-2xl font-extrabold leading-[1.18] tracking-tight text-white drop-shadow-xs sm:text-3xl lg:text-[32px]">
-                  <span className="block">{current.titleLine1}</span>
-                  <span className="block text-amber-200">{current.titleLine2}</span>
+            {/* Center Content: Tailored Caption + Rounded Glass Product Card */}
+            <div className="relative z-10 my-auto grid grid-cols-1 items-center gap-5 py-3 sm:grid-cols-[1.15fr_0.95fr]">
+              <div className="space-y-2.5">
+                <h1 className="line-clamp-2 text-xl font-extrabold leading-[1.2] tracking-tight text-white drop-shadow-xs sm:text-2xl lg:text-[27px]">
+                  {current.title}
                 </h1>
+                <p className="text-sm font-bold text-amber-200 sm:text-[15px]">
+                  {current.accentLine}
+                </p>
 
-                <p className="max-w-md text-xs leading-relaxed text-white/90 sm:text-[13.5px]">
+                {/* Dynamic Spec Pills */}
+                {current.specs.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {current.specs.map((sp) => (
+                      <span
+                        key={sp}
+                        className="rounded-lg border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm"
+                      >
+                        {sp}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <p className="line-clamp-2 max-w-md text-xs leading-relaxed text-white/90 sm:text-[13px]">
                   {current.subtitle}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Link
                     href={current.href}
-                    className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-sky-900 shadow-md transition-all hover:bg-sky-50 hover:shadow-lg sm:text-[13px]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-sky-900 shadow-md transition-all hover:bg-sky-50 hover:shadow-lg sm:text-[13px]"
                   >
                     <span>{current.cta}</span>
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link
-                    href="/tra-gop"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/35 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:text-[13px]"
+                    href={current.installmentHref}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/35 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:text-[13px]"
                   >
                     <span>Trả góp 0%</span>
                   </Link>
                 </div>
               </div>
 
-              {/* Right Floating Product Image */}
-              <div className="relative hidden h-[198px] items-center justify-center sm:flex">
-                <div className="absolute h-44 w-44 rounded-full bg-white/20 blur-2xl" />
-                {current.productImage ? (
-                  <div className="relative h-full w-full">
-                    <Image
-                      src={current.productImage}
-                      alt={current.titleLine1}
-                      fill
-                      priority
-                      sizes="(max-width: 1024px) 40vw, 320px"
-                      className="object-contain drop-shadow-[0_18px_28px_rgba(8,47,73,0.45)] transition-transform duration-500 group-hover:scale-105"
-                    />
-                  </div>
+              {/* Right Rounded Glass Product Spotlight Card */}
+              <div className="hidden sm:block">
+                {current.product ? (
+                  <Link
+                    href={`/products/${current.product.slug}`}
+                    className="group/card block overflow-hidden rounded-2xl border border-white/35 bg-white/15 p-2 shadow-[0_20px_44px_-14px_rgba(8,47,73,0.55)] backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-white/60 hover:bg-white/20"
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/90">
+                      {current.product.image ? (
+                        <Image
+                          src={current.product.image}
+                          alt={current.product.name}
+                          fill
+                          priority
+                          sizes="(max-width: 1024px) 40vw, 280px"
+                          className="object-cover transition-transform duration-500 group-hover/card:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400">
+                          <Laptop className="h-12 w-12" />
+                        </div>
+                      )}
+                      <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-200" />
+                        Sẵn hàng
+                      </span>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-2 px-1">
+                      <span className="truncate text-xs font-bold text-white">
+                        {current.product.name}
+                      </span>
+                      <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-xs font-extrabold text-rose-600 shadow-2xs">
+                        {current.product.price > 0
+                          ? formatCurrency(current.product.price)
+                          : "Liên hệ"}
+                      </span>
+                    </div>
+                  </Link>
                 ) : (
-                  <div className="flex h-36 w-36 items-center justify-center rounded-3xl border border-white/25 bg-white/15 backdrop-blur-md">
+                  <div className="flex h-[200px] items-center justify-center rounded-2xl border border-white/25 bg-white/15 backdrop-blur-md">
                     <Laptop className="h-16 w-16 text-white/90" />
                   </div>
                 )}
@@ -342,35 +465,41 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
                     aria-label={`Slide ${idx + 1}`}
                     className={cn(
                       "h-1.5 rounded-full transition-all",
-                      idx === activeSlide ? "w-7 bg-white" : "w-2 bg-white/40 hover:bg-white/75",
+                      idx === activeSlide % slides.length
+                        ? "w-7 bg-white"
+                        : "w-2 bg-white/40 hover:bg-white/75",
                     )}
                   />
                 ))}
               </div>
 
-              <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-[11px] font-bold text-sky-900 shadow-sm">
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1 text-[11px] font-bold text-sky-900 shadow-sm">
                 <Gift className="h-3.5 w-3.5 text-emerald-600" />
                 <span>{current.giftText}</span>
               </div>
             </div>
 
             {/* Prev / Next arrows */}
-            <button
-              type="button"
-              onClick={handlePrev}
-              aria-label="Banner trước"
-              className="absolute left-2.5 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white opacity-0 backdrop-blur-md transition-all hover:bg-white/35 group-hover:opacity-100"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleNext}
-              aria-label="Banner tiếp theo"
-              className="absolute right-2.5 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white opacity-0 backdrop-blur-md transition-all hover:bg-white/35 group-hover:opacity-100"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            {slides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  aria-label="Banner trước"
+                  className="absolute left-2.5 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white opacity-0 backdrop-blur-md transition-all hover:bg-white/35 group-hover:opacity-100"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  aria-label="Banner tiếp theo"
+                  className="absolute right-2.5 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white opacity-0 backdrop-blur-md transition-all hover:bg-white/35 group-hover:opacity-100"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
           </div>
 
           {/* Col 3: 2 Bright Pastel-Tech Promo Cards */}

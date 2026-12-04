@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Search,
@@ -28,8 +27,10 @@ import {
   CalendarDays,
   Receipt,
   Award,
+  UserCheck,
 } from "lucide-react";
 import { useStoreSettings } from "@/components/client/layout/use-store-settings";
+import { StoreMapSection } from "@/components/client/shared/store-map-section";
 import { cn } from "@/lib/utils";
 
 type WarrantyItem = {
@@ -73,61 +74,55 @@ function fmtDate(d: string) {
 
 type StatusInfo = {
   label: string;
-  bar: string;
+  topBar: string;
   gradientBar: string;
   badge: string;
   dot: string;
-  text: string;
 };
 
 function statusInfo(status: string, daysLeft: number | null): StatusInfo {
   if (status === "voided") {
     return {
       label: "Đã hủy bảo hành",
-      bar: "bg-rose-500",
+      topBar: "from-rose-500 to-red-500",
       gradientBar: "from-rose-500 to-red-500",
-      badge: "bg-rose-500/10 text-rose-600 dark:text-rose-400 ring-1 ring-rose-500/25",
+      badge: "bg-rose-50 text-rose-700 ring-1 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-300",
       dot: "bg-rose-500",
-      text: "text-rose-600 dark:text-rose-400",
     };
   }
   if (status === "claimed") {
     return {
       label: "Đang xử lý bảo hành",
-      bar: "bg-amber-500",
+      topBar: "from-amber-400 to-orange-500",
       gradientBar: "from-amber-400 to-orange-500",
-      badge: "bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/25",
+      badge: "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300",
       dot: "bg-amber-500",
-      text: "text-amber-600 dark:text-amber-400",
     };
   }
   if (status === "expired" || (daysLeft !== null && daysLeft < 0)) {
     return {
       label: "Đã hết hạn",
-      bar: "bg-zinc-400",
-      gradientBar: "from-zinc-300 to-zinc-400 dark:from-zinc-700 dark:to-zinc-600",
-      badge: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 ring-1 ring-zinc-500/20",
-      dot: "bg-zinc-400",
-      text: "text-zinc-500",
+      topBar: "from-slate-300 to-slate-400",
+      gradientBar: "from-slate-300 to-slate-400 dark:from-slate-700 dark:to-slate-600",
+      badge: "bg-slate-100 text-slate-600 ring-1 ring-slate-200 dark:bg-muted dark:text-muted-foreground",
+      dot: "bg-slate-400",
     };
   }
   if (daysLeft !== null && daysLeft <= 30) {
     return {
       label: "Sắp hết hạn",
-      bar: "bg-orange-500",
+      topBar: "from-amber-400 to-orange-500",
       gradientBar: "from-amber-400 to-orange-500",
-      badge: "bg-orange-500/10 text-orange-700 dark:text-orange-300 ring-1 ring-orange-500/25",
+      badge: "bg-orange-50 text-orange-700 ring-1 ring-orange-200 dark:bg-orange-950/40 dark:text-orange-300",
       dot: "bg-orange-500",
-      text: "text-orange-600 dark:text-orange-400",
     };
   }
   return {
     label: "Còn hiệu lực",
-    bar: "bg-emerald-500",
-    gradientBar: "from-emerald-400 via-teal-500 to-cyan-500",
-    badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/25",
+    topBar: "from-sky-500 via-blue-500 to-emerald-500",
+    gradientBar: "from-sky-500 via-cyan-500 to-emerald-500",
+    badge: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300",
     dot: "bg-emerald-500",
-    text: "text-emerald-600 dark:text-emerald-400",
   };
 }
 
@@ -169,13 +164,13 @@ function CopyChip({ label, value }: { label: string; value: string }) {
       type="button"
       onClick={handleCopy}
       title={`Bấm để sao chép ${label}`}
-      className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-600 transition-colors hover:border-sky-300 hover:bg-sky-50/70 hover:text-sky-800 dark:border-border dark:bg-muted dark:text-muted-foreground"
     >
       <span>
-        {label}: <strong className="font-semibold text-foreground">{value}</strong>
+        {label}: <strong className="font-semibold text-slate-800 dark:text-foreground">{value}</strong>
       </span>
       {copied ? (
-        <Check className="h-3 w-3 text-emerald-500" />
+        <Check className="h-3 w-3 text-emerald-600" />
       ) : (
         <Copy className="h-3 w-3 opacity-60" />
       )}
@@ -183,7 +178,7 @@ function CopyChip({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Card chi tiết 1 bảo hành — giao diện phiếu bảo hành điện tử. */
+/** Card chi tiết 1 phiếu bảo hành điện tử. */
 function WarrantyCard({ w }: { w: WarrantyItem }) {
   const s = statusInfo(w.status, w.days_left);
   const pct = elapsedPct(w);
@@ -194,64 +189,54 @@ function WarrantyCard({ w }: { w: WarrantyItem }) {
       ? {
           icon: Wrench,
           label: "Sửa chữa",
-          cls: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/20",
+          cls: "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/40 dark:text-indigo-300",
         }
       : w.warranty_type === "extension"
         ? {
             icon: Timer,
             label: "Gia hạn",
-            cls: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+            cls: "bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300",
           }
         : {
             icon: ShoppingBag,
             label: "Bán máy",
-            cls: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20",
+            cls: "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300",
           };
   const TypeIcon = typeMeta.icon;
 
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-card-foreground shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg">
-      {/* Left accent stripe */}
-      <div className={cn("absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b", s.gradientBar)} />
+    <article className="group relative overflow-hidden rounded-2xl border border-slate-200/85 bg-white text-slate-900 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-all duration-250 hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-[0_14px_30px_-14px_rgba(2,132,199,0.2)] dark:border-border dark:bg-card dark:text-card-foreground">
+      {/* Top gradient accent bar */}
+      <div className={cn("h-1 w-full bg-gradient-to-r", s.topBar)} />
 
-      {/* Subtle ambient glow */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-20 -top-20 h-44 w-44 rounded-full bg-primary/[0.04] blur-2xl transition-opacity group-hover:opacity-100"
-      />
-
-      <div className="relative p-5 pl-6 sm:p-6 sm:pl-7">
+      <div className="p-4 sm:p-5">
         {/* Header row */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-gradient-to-br from-muted/80 to-muted/30 shadow-inner">
-              <Package className="h-6 w-6 text-primary/80" />
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 ring-1 ring-sky-100 dark:bg-sky-950/40 dark:text-sky-300">
+              <Package className="h-5 w-5" />
             </div>
-            <div className="min-w-0 pt-0.5">
-              <h3 className="text-base font-bold leading-snug text-foreground sm:text-lg">
+            <div className="min-w-0">
+              <h3 className="text-[15px] font-bold leading-snug text-slate-900 sm:text-base dark:text-foreground">
                 {w.product_name}
               </h3>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {w.product_sku && <CopyChip label="SKU" value={w.product_sku} />}
-                {w.serial_number && <CopyChip label="S/N" value={w.serial_number} />}
-              </div>
+              {(w.product_sku || w.serial_number) && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {w.product_sku && <CopyChip label="SKU" value={w.product_sku} />}
+                  {w.serial_number && <CopyChip label="S/N" value={w.serial_number} />}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-row items-center gap-2 sm:flex-col sm:items-end">
+          <div className="flex shrink-0 flex-row items-center gap-1.5 sm:flex-col sm:items-end">
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-sm",
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold",
                 s.badge,
               )}
             >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  s.dot,
-                  active && "animate-pulse",
-                )}
-              />
+              <span className={cn("h-1.5 w-1.5 rounded-full", s.dot, active && "animate-pulse")} />
               {s.label}
             </span>
             <span
@@ -266,14 +251,14 @@ function WarrantyCard({ w }: { w: WarrantyItem }) {
           </div>
         </div>
 
-        {/* Visual Timeline */}
-        <div className="mt-5 rounded-xl border border-border/70 bg-muted/35 p-4 sm:p-5">
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        {/* Visual Timeline Box */}
+        <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/90 p-3.5 sm:p-4 dark:border-border dark:bg-muted/40">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Ngày kích hoạt
               </p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+              <p className="mt-0.5 text-[13px] font-bold tabular-nums text-slate-800 dark:text-foreground">
                 {fmtDate(w.warranty_start)}
               </p>
             </div>
@@ -281,37 +266,37 @@ function WarrantyCard({ w }: { w: WarrantyItem }) {
             {w.days_left !== null && w.days_left >= 0 && (
               <div
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold shadow-sm sm:text-sm",
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold shadow-2xs",
                   s.badge,
                 )}
               >
-                <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <Clock className="h-3.5 w-3.5" />
                 Còn {w.days_left} ngày
               </div>
             )}
 
             {w.days_left !== null && w.days_left < 0 && (
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3.5 py-1 text-xs font-bold text-muted-foreground ring-1 ring-border sm:text-sm">
-                <AlertCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-200/80 px-3 py-1 text-xs font-bold text-slate-600 dark:bg-muted dark:text-muted-foreground">
+                <AlertCircle className="h-3.5 w-3.5" />
                 Hết hạn {Math.abs(w.days_left)} ngày
               </div>
             )}
 
             <div className="text-right">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Ngày hết hạn
               </p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+              <p className="mt-0.5 text-[13px] font-bold tabular-nums text-slate-800 dark:text-foreground">
                 {fmtDate(w.warranty_end)}
               </p>
             </div>
           </div>
 
           <div className="relative py-1">
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border/60">
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-muted">
               <div
                 className={cn(
-                  "h-full rounded-full bg-gradient-to-r transition-all duration-1000 ease-out",
+                  "h-full rounded-full bg-gradient-to-r transition-all duration-700 ease-out",
                   s.gradientBar,
                 )}
                 style={{ width: `${pct}%` }}
@@ -319,57 +304,55 @@ function WarrantyCard({ w }: { w: WarrantyItem }) {
             </div>
             {w.days_left !== null && w.days_left >= 0 && (
               <div
-                className="absolute top-1/2 -ml-2 -translate-y-1/2"
+                className="absolute top-1/2 -ml-1.5 -translate-y-1/2"
                 style={{ left: `${pct}%` }}
               >
-                <span className="flex h-4 w-4 items-center justify-center rounded-full border-2 border-background bg-foreground shadow-md">
-                  <span className="h-1.5 w-1.5 rounded-full bg-background" />
-                </span>
+                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-white bg-sky-600 shadow-sm" />
               </div>
             )}
           </div>
 
-          <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
             <span>Đã sử dụng {Math.round(pct)}% thời hạn</span>
-            <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="h-3.5 w-3.5" />
               Xác thực điện tử
             </span>
           </div>
         </div>
 
-        {/* Info grid */}
-        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border/70 pt-4 text-sm sm:grid-cols-3">
+        {/* Metadata Footer */}
+        <div className="mt-3.5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3.5 text-sm dark:border-border sm:grid-cols-3">
           <div className="flex items-start gap-2">
-            <Receipt className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            <div>
-              <p className="text-[11px] text-muted-foreground">Số hóa đơn</p>
-              <p className="font-mono text-xs font-semibold text-foreground sm:text-sm">
+            <Receipt className="mt-0.5 h-4 w-4 shrink-0 text-sky-600/80" />
+            <div className="min-w-0">
+              <p className="text-[11px] text-slate-400">Số hóa đơn</p>
+              <p className="truncate font-mono text-xs font-semibold text-slate-800 dark:text-foreground">
                 {w.order_number || "—"}
               </p>
             </div>
           </div>
           <div className="flex items-start gap-2">
-            <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-sky-600/80" />
             <div>
-              <p className="text-[11px] text-muted-foreground">Ngày mua</p>
-              <p className="text-xs font-semibold tabular-nums text-foreground sm:text-sm">
+              <p className="text-[11px] text-slate-400">Ngày mua</p>
+              <p className="text-xs font-semibold tabular-nums text-slate-800 dark:text-foreground">
                 {fmtDate(w.purchase_date)}
               </p>
             </div>
           </div>
           <div className="col-span-2 flex items-start gap-2 sm:col-span-1">
-            <Award className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            <Award className="mt-0.5 h-4 w-4 shrink-0 text-sky-600/80" />
             <div>
-              <p className="text-[11px] text-muted-foreground">Thời hạn bảo hành</p>
-              <p className="text-xs font-semibold text-foreground sm:text-sm">
+              <p className="text-[11px] text-slate-400">Thời hạn bảo hành</p>
+              <p className="text-xs font-semibold text-slate-800 dark:text-foreground">
                 {w.warranty_months} tháng
               </p>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -388,7 +371,7 @@ export default function WarrantyLookupPage() {
   const runSearch = useCallback(async (term: string) => {
     const trimmed = term.trim();
     if (!trimmed) {
-      setError("Vui lòng nhập số serial/IMEI hoặc số điện thoại");
+      setError("Vui lòng nhập số điện thoại mua hàng hoặc số Serial / IMEI");
       return;
     }
 
@@ -415,7 +398,6 @@ export default function WarrantyLookupPage() {
     }
   }, []);
 
-  // Hỗ trợ ?q=... trên URL để chia sẻ/mở nhanh kết quả tra cứu
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("q");
     if (q && q.trim()) {
@@ -457,78 +439,72 @@ export default function WarrantyLookupPage() {
   }, [result, filterTab]);
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Aurora Hero */}
-      <section className="relative overflow-hidden border-b border-border/60 bg-gradient-to-br from-slate-950 via-zinc-900 to-slate-950 text-white">
-        {/* Glow orbs */}
+    <div className="min-h-screen bg-[#f6f9fd] pb-16 dark:bg-background">
+      {/* Luminous Sapphire Hero Banner */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#0b4f8a] via-[#1565c0] to-[#0284c7] text-white">
         <div
           aria-hidden
-          className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-emerald-500/20 blur-3xl"
+          className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-sky-300/25 blur-3xl"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-sky-500/20 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-cyan-200/20 blur-3xl"
         />
-        {/* Subtle grid */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{
             backgroundImage:
-              "linear-gradient(to right, rgba(255,255,255,0.2) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.2) 1px, transparent 1px)",
-            backgroundSize: "40px 40px",
+              "linear-gradient(to right, rgba(255,255,255,0.8) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.8) 1px, transparent 1px)",
+            backgroundSize: "36px 36px",
           }}
         />
 
-        <div className="container relative mx-auto max-w-4xl px-4 pb-24 pt-12 text-center sm:pb-28 sm:pt-16">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-emerald-400/20 to-sky-400/20 shadow-[0_0_40px_-8px_rgba(16,185,129,0.5)] backdrop-blur">
-            <ShieldCheck className="h-8 w-8 text-emerald-300" />
+        <div className="container relative mx-auto max-w-5xl px-4 pb-20 pt-10 text-center sm:pb-24 sm:pt-12">
+          <div className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-md">
+            <Sparkles className="h-3.5 w-3.5 text-amber-200" />
+            <span>Bảo hành điện tử · Tra cứu tức thì 24/7</span>
           </div>
 
-          <Badge className="mb-3 border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-emerald-200 hover:bg-emerald-400/15">
-            <Sparkles className="mr-1.5 h-3 w-3" />
-            Bảo hành điện tử · Tra cứu tức thì
-          </Badge>
-
-          <h1 className="bg-gradient-to-r from-white via-white to-emerald-200 bg-clip-text text-3xl font-extrabold tracking-tight text-transparent sm:text-5xl">
-            Tra cứu bảo hành
+          <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+            Tra cứu bảo hành <span className="text-amber-200">điện tử</span>
           </h1>
 
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
+          <p className="mx-auto mt-2.5 max-w-xl text-xs leading-relaxed text-white/90 sm:text-sm">
             Kiểm tra nhanh tình trạng bảo hành máy bán ra &amp; dịch vụ sửa chữa bằng{" "}
-            <strong className="font-semibold text-white">Số điện thoại</strong> hoặc{" "}
-            <strong className="font-semibold text-white">Serial / IMEI</strong>.
+            <strong className="font-bold text-white">Số điện thoại mua hàng</strong> hoặc{" "}
+            <strong className="font-bold text-white">Serial / IMEI</strong>.
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-300/90">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-white/90">
             <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-amber-200" />
               Tra cứu 24/7 miễn phí
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-amber-200" />
               Đồng bộ trực tiếp từ POS
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-amber-200" />
               Hiển thị chi tiết hạn bảo hành
             </span>
           </div>
         </div>
       </section>
 
-      <div className="container mx-auto max-w-4xl px-4 pb-16">
-        {/* Elevated Search Box */}
-        <div className="relative z-10 -mt-16 rounded-2xl border border-border/80 bg-card/95 p-4 text-card-foreground shadow-[0_20px_50px_-15px_rgba(0,0,0,0.2)] backdrop-blur-xl sm:p-6">
+      <div className="container mx-auto max-w-5xl px-4">
+        {/* Floating White Search Card */}
+        <div className="relative z-10 -mt-12 rounded-2xl border border-slate-200/85 bg-white p-4 shadow-[0_18px_40px_-16px_rgba(2,132,199,0.22)] dark:border-border dark:bg-card sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
-              <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+              <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-sky-600/80" />
               <Input
-                placeholder="Nhập SĐT mua hàng (VD: 0901234567) hoặc Serial / IMEI..."
+                placeholder="Nhập SĐT mua hàng (VD: 0978909607) hoặc Serial / IMEI..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void runSearch(searchTerm)}
-                className="h-12 rounded-xl border-border/80 bg-background pl-11 pr-10 text-base shadow-inner focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                className="h-12 rounded-xl border-slate-200 bg-slate-50/70 pl-11 pr-10 text-sm sm:text-base focus-visible:border-sky-400 focus-visible:bg-white focus-visible:ring-sky-200"
               />
               {searchTerm && (
                 <button
@@ -538,7 +514,7 @@ export default function WarrantyLookupPage() {
                     setError(null);
                   }}
                   aria-label="Xóa từ khóa"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -548,265 +524,323 @@ export default function WarrantyLookupPage() {
               onClick={() => void runSearch(searchTerm)}
               disabled={loading}
               size="lg"
-              className="h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-7 text-base font-semibold text-white shadow-md shadow-emerald-600/20 transition-all hover:from-emerald-500 hover:to-teal-500 hover:shadow-lg"
+              className="h-12 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 px-7 text-sm font-bold text-white shadow-md shadow-sky-600/20 transition-all hover:from-sky-500 hover:to-blue-500 hover:shadow-lg sm:text-base"
             >
               {loading ? (
                 <>
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  <Loader2 className="mr-2 h-4.5 w-4.5 animate-spin" />
                   Đang tìm...
                 </>
               ) : (
                 <>
-                  <Search className="mr-2 h-5 w-5" />
+                  <Search className="mr-2 h-4.5 w-4.5" />
                   Tra cứu ngay
                 </>
               )}
             </Button>
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-            <span>Hỗ trợ tra cứu bằng số điện thoại, số Serial hoặc IMEI thiết bị.</span>
-            <span className="hidden font-mono text-[11px] sm:inline">Nhấn Enter để tìm nhanh</span>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
+            <span>Hỗ trợ tra cứu bằng số điện thoại mua hàng, số Serial hoặc IMEI thiết bị.</span>
+            <span className="hidden font-mono text-[11px] text-slate-400 sm:inline">
+              Nhấn Enter để tìm nhanh
+            </span>
           </div>
         </div>
 
         {/* Loading skeleton */}
         {loading && (
-          <div className="mt-8 space-y-4">
-            <div className="h-24 animate-pulse rounded-2xl bg-muted/70" />
-            <div className="h-56 animate-pulse rounded-2xl bg-muted/60" />
+          <div className="mt-6 grid gap-5 lg:grid-cols-[310px_1fr]">
+            <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />
+            <div className="space-y-4">
+              <div className="h-52 animate-pulse rounded-2xl bg-slate-200/70" />
+              <div className="h-52 animate-pulse rounded-2xl bg-slate-200/60" />
+            </div>
           </div>
         )}
 
         {/* Error */}
         {error && !loading && (
-          <div className="mt-6 flex items-start gap-3.5 rounded-2xl border border-rose-200 bg-rose-50/70 p-4 dark:border-rose-900/50 dark:bg-rose-950/20">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400">
+          <div className="mt-6 flex items-start gap-3.5 rounded-2xl border border-rose-200 bg-white p-4 shadow-2xs dark:border-rose-900/50 dark:bg-card">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
               <AlertCircle className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-semibold text-foreground">Không tìm thấy thông tin</p>
-              <p className="mt-0.5 text-sm text-muted-foreground">{error}</p>
+              <p className="font-bold text-slate-900 dark:text-foreground">Không tìm thấy thông tin</p>
+              <p className="mt-0.5 text-sm text-slate-600 dark:text-muted-foreground">{error}</p>
             </div>
           </div>
         )}
 
-        {/* Results */}
+        {/* Results — Balanced 2-Column Dashboard Layout */}
         {result && !loading && (
-          <div className="mt-7 space-y-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {/* Customer Summary Card */}
-            {result.customer && (
-              <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-card via-card to-muted/40 p-5 shadow-sm">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/15 to-sky-500/15 text-emerald-600 ring-1 ring-emerald-500/20 dark:text-emerald-400">
-                      <Phone className="h-5 w-5" />
+          <div className="mt-6 grid gap-5 animate-in fade-in-0 slide-in-from-bottom-2 duration-300 lg:grid-cols-[300px_1fr] lg:items-start">
+            {/* Left Sticky Sidebar: Customer Summary + Support */}
+            <aside className="space-y-4 lg:sticky lg:top-20">
+              {result.customer && (
+                <div className="overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] dark:border-border dark:bg-card">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-sm">
+                      <UserCheck className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                      <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
                         Khách hàng
                       </p>
-                      <p className="truncate text-lg font-bold text-foreground">
+                      <p className="truncate text-base font-extrabold text-slate-900 dark:text-foreground">
                         {result.customer.full_name ?? "Khách hàng"}
                       </p>
                       {result.customer.phone && (
-                        <p className="font-mono text-sm text-muted-foreground">
+                        <p className="inline-flex items-center gap-1 font-mono text-xs text-slate-500">
+                          <Phone className="h-3 w-3 text-sky-600" />
                           {result.customer.phone}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  {/* Quick stats */}
-                  <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
-                    <div className="rounded-xl border border-border/70 bg-background/80 px-3 py-2 text-center">
-                      <p className="text-base font-bold tabular-nums text-foreground">{result.total}</p>
-                      <p className="text-[11px] text-muted-foreground">Tổng phiếu</p>
+                  {/* 3 KPI Tiles */}
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/90 px-2 py-2.5 text-center dark:border-border dark:bg-muted/50">
+                      <p className="text-lg font-extrabold tabular-nums text-slate-900 dark:text-foreground">
+                        {result.total}
+                      </p>
+                      <p className="text-[10.5px] font-medium text-slate-500">Tổng phiếu</p>
                     </div>
-                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-center">
-                      <p className="text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/80 px-2 py-2.5 text-center dark:border-emerald-900/40 dark:bg-emerald-950/30">
+                      <p className="text-lg font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
                         {stats.active}
                       </p>
-                      <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">Còn hạn</p>
+                      <p className="text-[10.5px] font-medium text-emerald-700/80 dark:text-emerald-300">
+                        Còn hạn
+                      </p>
                     </div>
-                    <div className="rounded-xl border border-border/70 bg-background/80 px-3 py-2 text-center">
-                      <p className="text-base font-bold tabular-nums text-muted-foreground">
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/90 px-2 py-2.5 text-center dark:border-border dark:bg-muted/50">
+                      <p className="text-lg font-extrabold tabular-nums text-slate-500">
                         {stats.expired}
                       </p>
-                      <p className="text-[11px] text-muted-foreground">Hết hạn</p>
+                      <p className="text-[10.5px] font-medium text-slate-500">Hết hạn</p>
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Filter tabs */}
-            {result.warranties.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                {(
-                  [
-                    { id: "all", label: `Tất cả (${result.total})` },
-                    ...(result.sold_total > 0
-                      ? [{ id: "sold" as const, label: `Bán máy (${result.sold_total})` }]
-                      : []),
-                    ...(result.repair_total > 0
-                      ? [{ id: "repair" as const, label: `Sửa chữa (${result.repair_total})` }]
-                      : []),
-                    { id: "active", label: `Còn hiệu lực (${stats.active})` },
-                  ] as Array<{ id: FilterTab; label: string }>
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFilterTab(tab.id)}
-                    className={cn(
-                      "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
-                      filterTab === tab.id
-                        ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
-                        : "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground",
-                    )}
+              {/* Quick Info Note */}
+              <div className="flex items-start gap-2.5 rounded-2xl border border-sky-200/80 bg-sky-50/70 p-4 text-xs leading-relaxed text-slate-600 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-muted-foreground">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                <p>
+                  Khi mang máy đến bảo hành, bạn chỉ cần đọc{" "}
+                  <strong className="font-semibold text-slate-900 dark:text-foreground">
+                    Số điện thoại mua hàng
+                  </strong>{" "}
+                  hoặc mang theo máy có tem/serial để kỹ thuật viên kiểm tra ngay.
+                </p>
+              </div>
+
+              {/* Support Card */}
+              <div className="space-y-2.5 rounded-2xl border border-slate-200/85 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] dark:border-border dark:bg-card">
+                <a
+                  href={`tel:${hotline.replace(/\s+/g, "")}`}
+                  className="group flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3 transition-colors hover:border-sky-200 hover:bg-sky-50/60"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white">
+                    <Headphones className="h-4.5 w-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500">Hotline bảo hành</p>
+                    <p className="truncate text-sm font-extrabold text-slate-900 group-hover:text-sky-700">
+                      {hotline}
+                    </p>
+                  </div>
+                </a>
+                <div className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <MapPin className="h-4.5 w-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500">Trung tâm tiếp nhận</p>
+                    <p className="text-xs font-semibold leading-snug text-slate-800">{address}</p>
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+            {/* Right Main Column: Filter Tabs + Warranty List */}
+            <div className="space-y-5">
+              {result.warranties.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { id: "all", label: `Tất cả (${result.total})` },
+                      ...(result.sold_total > 0
+                        ? [{ id: "sold" as const, label: `Bán máy (${result.sold_total})` }]
+                        : []),
+                      ...(result.repair_total > 0
+                        ? [{ id: "repair" as const, label: `Sửa chữa (${result.repair_total})` }]
+                        : []),
+                      { id: "active", label: `Còn hiệu lực (${stats.active})` },
+                    ] as Array<{ id: FilterTab; label: string }>
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFilterTab(tab.id)}
+                      className={cn(
+                        "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
+                        filterTab === tab.id
+                          ? "border-sky-600 bg-sky-600 text-white shadow-xs"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 dark:border-border dark:bg-card",
+                      )}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {result.warranties.length === 0 || (visibleSold.length === 0 && visibleRepair.length === 0) ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+                  Không có phiếu bảo hành nào phù hợp với bộ lọc hiện tại.
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {/* BÁN MÁY */}
+                  {visibleSold.length > 0 && (
+                    <section className="space-y-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="h-5 w-1 rounded-full bg-gradient-to-b from-sky-500 to-blue-600" />
+                        <div>
+                          <h2 className="text-base font-extrabold text-slate-900 dark:text-foreground">
+                            Bảo hành bán máy
+                          </h2>
+                          <p className="text-xs text-slate-500">
+                            {visibleSold.length} sản phẩm · Bảo hành theo đơn mua hàng
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-3.5">
+                        {visibleSold.map((w) => (
+                          <WarrantyCard key={w.id} w={w} />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* SỬA CHỮA / GIA HẠN */}
+                  {visibleRepair.length > 0 && (
+                    <section className="space-y-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="h-5 w-1 rounded-full bg-gradient-to-b from-indigo-500 to-violet-600" />
+                        <div>
+                          <h2 className="text-base font-extrabold text-slate-900 dark:text-foreground">
+                            Bảo hành sửa chữa
+                          </h2>
+                          <p className="text-xs text-slate-500">
+                            {visibleRepair.length} phiếu · Bảo hành linh kiện &amp; dịch vụ sau sửa
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-3.5">
+                        {visibleRepair.map((w) => (
+                          <WarrantyCard key={w.id} w={w} />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Initial Empty State — 3-Step Guide + Support */}
+        {!result && !loading && (
+          <>
+            {!error && !searched && (
+              <div className="mt-7 grid gap-4 sm:grid-cols-3">
+                {[
+                  {
+                    step: "01",
+                    icon: ScanLine,
+                    title: "Nhập thông tin",
+                    desc: "Nhập SĐT mua hàng hoặc số Serial / IMEI trên thân máy",
+                    tone: "bg-sky-50 text-sky-600",
+                  },
+                  {
+                    step: "02",
+                    icon: Search,
+                    title: "Tra cứu tức thì",
+                    desc: "Hệ thống tự động đối chiếu dữ liệu bảo hành điện tử từ POS",
+                    tone: "bg-emerald-50 text-emerald-600",
+                  },
+                  {
+                    step: "03",
+                    icon: Shield,
+                    title: "Xem chi tiết thời hạn",
+                    desc: "Theo dõi ngày kích hoạt, ngày hết hạn & số ngày bảo hành còn lại",
+                    tone: "bg-blue-50 text-blue-600",
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.step}
+                    className="group relative overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-5 text-center shadow-[0_2px_8px_rgba(15,23,42,0.03)] transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md dark:border-border dark:bg-card"
                   >
-                    {tab.label}
-                  </button>
+                    <span className="absolute right-3.5 top-3 font-mono text-xs font-bold text-slate-300">
+                      {item.step}
+                    </span>
+                    <div
+                      className={cn(
+                        "mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl",
+                        item.tone,
+                      )}
+                    >
+                      <item.icon className="h-5 w-5" />
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 dark:text-foreground">{item.title}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                      {item.desc}
+                    </p>
+                  </div>
                 ))}
               </div>
             )}
 
-            {result.warranties.length === 0 || (visibleSold.length === 0 && visibleRepair.length === 0) ? (
-              <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
-                Không có phiếu bảo hành nào phù hợp với bộ lọc hiện tại.
-              </div>
-            ) : (
-              <div className="space-y-7">
-                {/* MUA MÁY */}
-                {visibleSold.length > 0 && (
-                  <section className="space-y-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 ring-1 ring-sky-500/20">
-                        <ShoppingBag className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                      </div>
-                      <div>
-                        <h2 className="text-base font-bold text-foreground">Bảo hành bán máy</h2>
-                        <p className="text-xs text-muted-foreground">
-                          {visibleSold.length} sản phẩm · Bảo hành theo đơn mua hàng
-                        </p>
-                      </div>
-                    </div>
-                    <div className="space-y-4">
-                      {visibleSold.map((w) => (
-                        <WarrantyCard key={w.id} w={w} />
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {/* SỬA CHỮA / GIA HẠN */}
-                {visibleRepair.length > 0 && (
-                  <section className="space-y-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/10 ring-1 ring-violet-500/20">
-                        <Wrench className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-                      </div>
-                      <div>
-                        <h2 className="text-base font-bold text-foreground">Bảo hành sửa chữa</h2>
-                        <p className="text-xs text-muted-foreground">
-                          {visibleRepair.length} phiếu · Bảo hành linh kiện &amp; dịch vụ sau sửa
-                        </p>
-                      </div>
-                    </div>
-                    <div className="space-y-4">
-                      {visibleRepair.map((w) => (
-                        <WarrantyCard key={w.id} w={w} />
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
-            )}
-
-            {/* Note */}
-            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200/70 bg-emerald-50/50 p-4 dark:border-emerald-900/40 dark:bg-emerald-950/20">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <p className="text-sm text-muted-foreground">
-                Khi mang máy đến bảo hành, bạn chỉ cần đọc{" "}
-                <strong className="text-foreground">Số điện thoại mua hàng</strong> hoặc mang theo sản phẩm có tem/serial để kỹ thuật viên kiểm tra nhanh.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Empty state — 3-step guide */}
-        {!result && !error && !searched && !loading && (
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            {[
-              {
-                step: "01",
-                icon: ScanLine,
-                title: "Nhập thông tin",
-                desc: "Nhập SĐT mua hàng hoặc số Serial / IMEI của máy",
-                tone: "from-sky-500/15 to-sky-500/5 text-sky-600 dark:text-sky-400",
-              },
-              {
-                step: "02",
-                icon: Search,
-                title: "Tra cứu tức thì",
-                desc: "Hệ thống tự động đối chiếu dữ liệu bảo hành điện tử",
-                tone: "from-emerald-500/15 to-emerald-500/5 text-emerald-600 dark:text-emerald-400",
-              },
-              {
-                step: "03",
-                icon: Shield,
-                title: "Xem chi tiết",
-                desc: "Theo dõi ngày kích hoạt, ngày hết hạn & số ngày còn lại",
-                tone: "from-violet-500/15 to-violet-500/5 text-violet-600 dark:text-violet-400",
-              },
-            ].map((item) => (
-              <div
-                key={item.step}
-                className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-5 text-center transition-all hover:-translate-y-0.5 hover:shadow-md"
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <a
+                href={`tel:${hotline.replace(/\s+/g, "")}`}
+                className="group flex items-center gap-3.5 rounded-2xl border border-slate-200/85 bg-white p-4 shadow-[0_2px_8px_rgba(15,23,42,0.03)] transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md dark:border-border dark:bg-card"
               >
-                <span className="absolute right-3 top-2.5 font-mono text-xs font-bold text-muted-foreground/40">
-                  {item.step}
-                </span>
-                <div
-                  className={cn(
-                    "mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ring-1 ring-border/50",
-                    item.tone,
-                  )}
-                >
-                  <item.icon className="h-5 w-5" />
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 transition-colors group-hover:bg-sky-600 group-hover:text-white">
+                  <Headphones className="h-5 w-5" />
                 </div>
-                <p className="font-semibold text-foreground">{item.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                  {item.desc}
-                </p>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-500">Hotline hỗ trợ bảo hành</p>
+                  <p className="truncate text-base font-extrabold text-slate-900 dark:text-foreground">
+                    {hotline}
+                  </p>
+                </div>
+              </a>
+              <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200/85 bg-white p-4 shadow-[0_2px_8px_rgba(15,23,42,0.03)] dark:border-border dark:bg-card">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <MapPin className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-500">Trung tâm tiếp nhận bảo hành</p>
+                  <p className="line-clamp-2 text-sm font-bold text-slate-900 dark:text-foreground">
+                    {address}
+                  </p>
+                </div>
               </div>
-            ))}
-          </div>
+            </div>
+          </>
         )}
 
-        {/* Support */}
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          <a
-            href={`tel:${hotline.replace(/\s+/g, "")}`}
-            className="group flex items-center gap-3.5 rounded-2xl border border-border/80 bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
-          >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 transition-colors group-hover:bg-emerald-500 group-hover:text-white dark:text-emerald-400">
-              <Headphones className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Hotline hỗ trợ bảo hành</p>
-              <p className="truncate font-bold text-foreground">{hotline}</p>
-            </div>
-          </a>
-          <div className="flex items-center gap-3.5 rounded-2xl border border-border/80 bg-card p-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
-              <MapPin className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Trung tâm tiếp nhận bảo hành</p>
-              <p className="line-clamp-2 text-sm font-semibold text-foreground">{address}</p>
-            </div>
-          </div>
+        {/* Store Map for Warranty Drop-off */}
+        <div className="mt-8">
+          <StoreMapSection
+            contained={false}
+            title="Bản đồ trung tâm tiếp nhận bảo hành"
+            subtitle="Mang máy trực tiếp đến cửa hàng và đọc SĐT mua hàng để kỹ thuật viên hỗ trợ kiểm tra nhanh."
+          />
         </div>
       </div>
     </div>

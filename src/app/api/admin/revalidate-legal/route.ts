@@ -9,7 +9,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { requireUser } from "@/lib/api/guard";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +23,7 @@ export async function POST() {
     revalidateTag("store-info");
     revalidateTag("store-contact");
     revalidateTag("footer-settings");
+    revalidatePath("/", "layout");
 
     return NextResponse.json({ ok: true });
   } catch (err) {
