@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { HeroSection } from "@/components/client/home/hero-section";
 import { FlashSale } from "@/components/client/home/flash-sale";
 import { FeaturedProducts } from "@/components/client/home/featured-products";
@@ -9,30 +10,149 @@ import { Testimonials } from "@/components/client/home/testimonials";
 import { ContactCta } from "@/components/client/home/contact-cta";
 import { StoreMapSection } from "@/components/client/shared/store-map-section";
 import { getHomeInitialLaptops } from "@/lib/home/get-home-initial-data";
+import { getStoreInfoForRequest } from "@/lib/request-shop";
+import { env } from "@/lib/env";
 
 export const revalidate = 60;
 
-/**
- * Trang chủ LapLap Laptop — bố cục retail hiện đại, tối ưu SSR + ISR (60s):
- *  1. HeroSection       — 3 cột Bento (Danh mục + Slider + 2 thẻ ưu đãi) + Thanh 3 tiện ích nhanh
- *  2. FeaturedProducts  — "Máy mới về" (lưới 5 cột, SSR tức thì)
- *  3. FlashSale         — "SẢN PHẨM NỔI BẬT" (khung xanh dương đậm, carousel 5 máy, SSR tức thì)
- *  4. ProductSection    — "Laptop giá tốt & Hiệu năng cao" (lưới 5 cột)
- *  5. BestSellers       — Thương hiệu nổi bật (lưới 5 cột)
- *  6. PriceRangeSection — Chọn nhanh theo tầm giá
- *  7. ServiceCards      — Hệ sinh thái dịch vụ (sửa chữa, nâng cấp, bảo hành)
- *  8. Testimonials      — Đánh giá & khách hàng thực tế
- *  9. ContactCta        — Kêu gọi tư vấn & liên hệ cửa hàng
- */
-export default async function ClientHomePage() {
-  const initialLaptops = await getHomeInitialLaptops(15);
+export async function generateMetadata(): Promise<Metadata> {
+  const store = await getStoreInfoForRequest();
+  const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+  const title = `${store.name} — Mua Bán Laptop Cũ & Mới Uy Tín Tại Cần Thơ`;
+  const description = `${store.name} chuyên laptop cũ Like New 99%, laptop Gaming RTX, MacBook, laptop văn phòng & sinh viên tại Cần Thơ. Bao test 7 ngày, trả góp 0%, bảo hành uy tín.`;
 
-  // Tách 5 máy tiếp theo cho mục Laptop hiệu năng cao / giá tốt (fallback nếu ít hơn 10 máy)
+  return {
+    title: { absolute: title },
+    description,
+    keywords: [
+      "laptop cũ Cần Thơ",
+      "mua laptop Cần Thơ",
+      "laptop gaming Cần Thơ",
+      "laptop sinh viên Cần Thơ",
+      "MacBook cũ Cần Thơ",
+      "laptop trả góp 0% Cần Thơ",
+      "sửa chữa laptop Cần Thơ",
+      store.name,
+    ],
+    alternates: { canonical: `${baseUrl}/` },
+    openGraph: {
+      type: "website",
+      locale: "vi_VN",
+      url: `${baseUrl}/`,
+      siteName: store.name,
+      title,
+      description,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
+    },
+  };
+}
+
+export default async function ClientHomePage() {
+  const [initialLaptops, store] = await Promise.all([
+    getHomeInitialLaptops(15),
+    getStoreInfoForRequest(),
+  ]);
+
+  const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+  const phone = store.hotline || store.phone;
+
   const secondRowLaptops =
     initialLaptops.length > 5 ? initialLaptops.slice(5, 10) : initialLaptops.slice(0, 5);
 
+  // Structured Data: LocalBusiness (ComputerStore) + WebSite SearchAction + Featured ItemList
+  const storeJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "ComputerStore",
+    name: store.name,
+    url: baseUrl,
+    telephone: phone,
+    email: store.email,
+    description: store.description,
+    priceRange: "5.000.000₫ - 50.000.000₫",
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: store.address,
+      addressLocality: "Ninh Kiều",
+      addressRegion: "Cần Thơ",
+      addressCountry: "VN",
+    },
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: 10.01755,
+      longitude: 105.75632,
+    },
+    openingHoursSpecification: [
+      {
+        "@type": "OpeningHoursSpecification",
+        dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+        opens: "09:00",
+        closes: "19:30",
+      },
+    ],
+  };
+
+  const websiteJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: store.name,
+    url: baseUrl,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${baseUrl}/products?q={search_term_string}`,
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
+
+  const itemListJsonLd =
+    initialLaptops.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          name: `Laptop mới về tại ${store.name}`,
+          numberOfItems: initialLaptops.slice(0, 10).length,
+          itemListElement: initialLaptops.slice(0, 10).map((p, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            url: `${baseUrl}/products/${p.slug}`,
+            name: p.name,
+          })),
+        }
+      : null;
+
   return (
     <div className="relative bg-[#f6f7fa] dark:bg-background">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(storeJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+      />
+      {itemListJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
+        />
+      )}
+
       <HeroSection initialProducts={initialLaptops} />
       <FeaturedProducts initialProducts={initialLaptops.slice(0, 5)} />
       <FlashSale initialProducts={initialLaptops} />

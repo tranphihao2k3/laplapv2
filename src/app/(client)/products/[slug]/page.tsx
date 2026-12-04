@@ -284,13 +284,41 @@ export async function generateMetadata({
   const stockText = inStock ? "Còn hàng" : "Hết hàng";
   const productBrand = product.brand?.name;
 
-  const infoParts = [priceText, stockText, productBrand ? `Hãng: ${productBrand}` : null].filter(
-    Boolean,
-  ) as string[];
+  const firstSpecs = (product.variants?.[0]?.specs ?? {}) as Record<string, string>;
+  const specSummaryParts = ["cpu", "ram", "ssd", "storage", "gpu", "vga", "display", "screen"]
+    .map((k) => {
+      const entry = Object.entries(firstSpecs).find(([sk]) => sk.toLowerCase().includes(k));
+      return entry?.[1]?.trim();
+    })
+    .filter((v, idx, arr): v is string => Boolean(v) && arr.indexOf(v) === idx)
+    .slice(0, 4);
+  const specSummary = specSummaryParts.join(" · ");
+
+  const infoParts = [
+    priceText,
+    stockText,
+    specSummary || null,
+    productBrand ? `Hãng: ${productBrand}` : null,
+  ].filter(Boolean) as string[];
   const baseInfo = infoParts.join(" · ");
   const description = rawDesc
-    ? `${baseInfo} · ${rawDesc}`.slice(0, 220)
-    : `${baseInfo}. Mua ${product.name} chính hãng tại ${brandName}, bảo hành uy tín.`.slice(0, 220);
+    ? `${baseInfo} · ${rawDesc}`.slice(0, 240)
+    : `${baseInfo}. Mua ${product.name} tại ${brandName} Cần Thơ — bao test 7 ngày, trả góp 0%, bảo hành uy tín.`.slice(
+        0,
+        240,
+      );
+
+  const keywords = [
+    product.name,
+    `${product.name} Cần Thơ`,
+    `mua ${product.name}`,
+    productBrand ? `laptop ${productBrand} Cần Thơ` : null,
+    product.category?.name ?? null,
+    ...specSummaryParts,
+    "laptop cũ Cần Thơ",
+    "trả góp 0%",
+    brandName,
+  ].filter((k): k is string => Boolean(k));
 
   const toAbsoluteUrl = (url: string) => {
     if (/^https?:\/\//i.test(url)) return url;
@@ -315,9 +343,20 @@ export async function generateMetadata({
   if (productBrand) other["product:brand"] = productBrand;
 
   return {
-    title: product.name,
+    title: `${product.name} - Giá Tốt Tại Cần Thơ`,
     description,
+    keywords,
     alternates: { canonical: productUrl },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
+    },
     openGraph: {
       title: `${product.name} | ${brandName}`,
       description,
@@ -359,7 +398,23 @@ export default async function ProductDetailPage({
   const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
   const productUrl = `${baseUrl}/products/${product.slug}`;
 
-  // Structured data — Product + BreadcrumbList (chuẩn SEO Google Rich Results)
+  const priceValidUntil = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  const rawSpecsObj = (product.variants?.[0]?.specs ?? {}) as Record<string, string>;
+  const additionalProperty = Object.entries(rawSpecsObj)
+    .filter(([, v]) => typeof v === "string" && v.trim().length > 0)
+    .slice(0, 10)
+    .map(([name, value]) => ({
+      "@type": "PropertyValue",
+      name,
+      value: value.trim(),
+    }));
+  const isNewCondition =
+    /\bnew\s*100%|\bmới\s*100%|\bseal\b/i.test(product.name) ||
+    (product.tags ?? []).some((t) => /moi-100|brand-new/i.test(t));
+
+  // Structured data — Product + BreadcrumbList (chuẩn Google Merchant & Rich Results)
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -369,17 +424,47 @@ export default async function ProductDetailPage({
       product.short_description?.trim() ||
       (product.description ? product.description.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : product.name),
     ...(product.brand ? { brand: { "@type": "Brand", name: product.brand.name } } : {}),
-    ...(firstSku ? { sku: firstSku } : {}),
+    ...(firstSku ? { sku: firstSku, mpn: firstSku } : {}),
     ...(product.category ? { category: product.category.name } : {}),
-    ...(product.price != null
+    ...(additionalProperty.length > 0 ? { additionalProperty } : {}),
+    ...(product.price != null && product.price > 0
       ? {
           offers: {
             "@type": "Offer",
             url: productUrl,
             priceCurrency: "VND",
             price: product.price,
+            priceValidUntil,
+            itemCondition: isNewCondition
+              ? "https://schema.org/NewCondition"
+              : "https://schema.org/UsedCondition",
             availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
             seller: { "@type": "Organization", name: shop.name },
+            hasMerchantReturnPolicy: {
+              "@type": "MerchantReturnPolicy",
+              applicableCountry: "VN",
+              returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+              merchantReturnDays: 7,
+              returnMethod: "https://schema.org/ReturnInStore",
+              returnFees: "https://schema.org/FreeReturn",
+            },
+            shippingDetails: {
+              "@type": "OfferShippingDetails",
+              shippingRate: {
+                "@type": "MonetaryAmount",
+                value: 0,
+                currency: "VND",
+              },
+              shippingDestination: {
+                "@type": "DefinedRegion",
+                addressCountry: "VN",
+              },
+              deliveryTime: {
+                "@type": "ShippingDeliveryTime",
+                handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
+                transitTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 3, unitCode: "DAY" },
+              },
+            },
           },
         }
       : {}),

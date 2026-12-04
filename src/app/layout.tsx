@@ -23,6 +23,9 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     applicationName: brandName,
     metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
+    verification: {
+      google: "bj0gt9ciBjO8QBwx4BO61K80yXQrhWXvQjBKYc5Y4BM",
+    },
     openGraph: {
       type: "website",
       locale: "vi_VN",
