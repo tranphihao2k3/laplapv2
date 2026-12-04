@@ -1,36 +1,52 @@
 /**
  * Helpers lấy thông tin cửa hàng trong server context.
  *
- * Multi-shop đã gỡ: các hàm `*ForRequest` chỉ là thin wrapper gọi thẳng
- * `getStoreInfo()` (đã bỏ tham số shopId). Giữ lại để tương thích với
- * call-site cũ mà không cần sửa từng file.
+ * Dùng bản cached (`getStoreInfoCached`, `getBrandNameCached`) để tránh
+ * query Supabase `settings` lặp lại trên mỗi request trang sản phẩm / chi tiết.
+ * Khi Admin lưu Settings, `revalidateTag("store-info")` / `"brand-name"` sẽ tự làm mới.
  */
-import { getStoreInfo, getStoreContact, type StoreInfo, type StoreContact } from "@/lib/store-info";
-import { getShopInfo, type ShopInfo } from "@/lib/shop-info";
-import { getBrandNameAsync, getBrandEmailAsync } from "@/lib/brand";
+import { type StoreInfo, type StoreContact } from "@/lib/store-info";
+import { getStoreInfoCached } from "@/lib/store-info-cached";
+import { type ShopInfo } from "@/lib/shop-info";
+import { getBrandEmailAsync } from "@/lib/brand";
+import { getBrandNameCached } from "@/lib/brand-cached";
 
 /**
  * @deprecated Multi-shop removed. Middleware không còn resolve `x-shop-id`.
- *             Trả về null luôn. Giữ hàm để call-site cũ không vỡ.
  */
 export async function getShopIdFromRequest(): Promise<string | null> {
   return null;
 }
 
 export async function getStoreInfoForRequest(): Promise<StoreInfo> {
-  return getStoreInfo();
+  return getStoreInfoCached();
 }
 
 export async function getStoreContactForRequest(): Promise<StoreContact> {
-  return getStoreContact();
+  const info = await getStoreInfoCached();
+  return {
+    name: info.name,
+    phone: info.phone,
+    email: info.email,
+    address: info.address,
+  };
 }
 
 export async function getShopInfoForRequest(): Promise<ShopInfo> {
-  return getShopInfo();
+  const store = await getStoreInfoCached();
+  return {
+    shop_id: null,
+    name: store.name || "Laptop Thành Võ",
+    phone: store.phone || null,
+    email: store.email || null,
+    address: store.address || null,
+    primary_domain: null,
+    allowed_domains: [],
+  };
 }
 
 export async function getBrandNameForRequest(): Promise<string> {
-  return getBrandNameAsync();
+  return getBrandNameCached();
 }
 
 export async function getBrandEmailForRequest(): Promise<string> {

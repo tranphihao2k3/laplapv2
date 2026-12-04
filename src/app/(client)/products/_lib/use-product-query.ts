@@ -114,7 +114,7 @@ export function useProductQueryState() {
   return { query, setQuery, setKind, reset, activeCount, defaults: DEFAULT_QUERY };
 }
 
-export function useProducts(query: ProductQuery) {
+export function useProducts(query: ProductQuery, initialData?: ProductListResponse) {
   const params = new URLSearchParams();
   params.set("kind", query.kind);
   params.set("sort", query.sort);
@@ -132,6 +132,22 @@ export function useProducts(query: ProductQuery) {
   if (query.storage) params.set("storage", query.storage);
   const key = params.toString();
 
+  const isDefaultInitialQuery =
+    Boolean(initialData && initialData.items.length > 0) &&
+    query.kind === "laptop" &&
+    query.sort === "newest" &&
+    query.page === 1 &&
+    !query.q &&
+    !query.brand &&
+    !query.category &&
+    !query.tag &&
+    !query.priceBucket &&
+    !query.minPrice &&
+    !query.maxPrice &&
+    !query.ram &&
+    !query.cpu &&
+    !query.storage;
+
   return useQuery<ProductListResponse>({
     queryKey: ["public-products", key],
     queryFn: async () => {
@@ -139,6 +155,8 @@ export function useProducts(query: ProductQuery) {
       if (!res.ok) throw new Error("Không tải được danh sách sản phẩm");
       return res.json();
     },
+    initialData: isDefaultInitialQuery ? initialData : undefined,
+    staleTime: 60 * 1000,
     placeholderData: (prev) => prev,
   });
 }

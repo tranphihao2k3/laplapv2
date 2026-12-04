@@ -5,7 +5,7 @@ import {
   getPublicProductsCache,
   setPublicProductsCache,
 } from "@/lib/cache/public-products-cache";
-import type { PublicProduct } from "@/components/client/home/use-home-data";
+import type { ProductListResponse, PublicProduct } from "@/app/(client)/products/_lib/types";
 
 type CategoryRow = {
   id: string;
@@ -46,7 +46,7 @@ export async function getHomeInitialLaptops(limit = 12): Promise<PublicProduct[]
         .select("id,name,slug,thumbnail_url,images,created_at,brand_id,category_id,tags")
         .eq("status", "active")
         .order("created_at", { ascending: false })
-        .limit(80),
+        .limit(Math.min(500, Math.max(80, limit * 3))),
     ]);
 
     const categories = (catRows ?? []) as CategoryRow[];
@@ -95,7 +95,7 @@ export async function getHomeInitialLaptops(limit = 12): Promise<PublicProduct[]
       }
     }
 
-    const { minPrice, specs: specsByProduct } = mergeVariants(variants);
+    const { minPrice, specs: specsByProduct, firstActiveVariantId } = mergeVariants(variants);
 
     const stockByProduct = new Map<string, number>();
     for (const v of variants) {
@@ -127,9 +127,11 @@ export async function getHomeInitialLaptops(limit = 12): Promise<PublicProduct[]
         createdAt: p.created_at,
         brandId: p.brand_id,
         categoryId: p.category_id,
+        tags: p.tags ?? [],
         specs: specsByProduct.get(p.id) ?? {},
         inStock: true,
         stockQty: totalStock,
+        variantId: firstActiveVariantId.get(p.id),
         kind: "laptop",
       });
 
@@ -141,5 +143,34 @@ export async function getHomeInitialLaptops(limit = 12): Promise<PublicProduct[]
   } catch (err) {
     console.warn("[getHomeInitialLaptops] failed:", err);
     return [];
+  }
+}
+
+/**
+ * Lấy trang đầu tiên của danh sách laptop cho trang `/products` trên Server (SSR + cache 60s).
+ */
+export async function getInitialProductListingPage(limit = 24): Promise<ProductListResponse> {
+  const cacheKey = `ssr:products:list:laptop:${limit}`;
+  const cached = getPublicProductsCache<ProductListResponse>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    // Lấy đủ để tính tổng số laptop còn hàng chính xác cho phân trang
+    const allInStockLaptops = await getHomeInitialLaptops(200);
+    const total = allInStockLaptops.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const response: ProductListResponse = {
+      items: allInStockLaptops.slice(0, limit),
+      total,
+      page: 1,
+      limit,
+      totalPages: total === 0 ? 0 : totalPages,
+      kind: "laptop",
+    };
+    setPublicProductsCache(cacheKey, response);
+    return response;
+  } catch (err) {
+    console.warn("[getInitialProductListingPage] failed:", err);
+    return { items: [], total: 0, page: 1, limit, totalPages: 0, kind: "laptop" };
   }
 }

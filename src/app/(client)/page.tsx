@@ -1,11 +1,9 @@
 import { HeroSection } from "@/components/client/home/hero-section";
-import { TrustBar } from "@/components/client/home/trust-bar";
 import { FlashSale } from "@/components/client/home/flash-sale";
-import { CategoryShowcase } from "@/components/client/home/category-showcase";
 import { FeaturedProducts } from "@/components/client/home/featured-products";
+import { ProductSection } from "@/components/client/home/product-section";
 import { BestSellers } from "@/components/client/home/best-sellers";
 import { PriceRangeSection } from "@/components/client/home/price-range-section";
-import { PromoBanners } from "@/components/client/home/promo-banners";
 import { ServiceCards } from "@/components/client/home/service-cards";
 import { Testimonials } from "@/components/client/home/testimonials";
 import { ContactCta } from "@/components/client/home/contact-cta";
@@ -14,39 +12,40 @@ import { getHomeInitialLaptops } from "@/lib/home/get-home-initial-data";
 export const revalidate = 60;
 
 /**
- * Block ordering is intentional and conversion-driven.
- *
- *  1. Hero              — primary message + entry CTA
- *  2. TrustBar          — 1-line guarantees, low visual weight
- *  3. FlashSale         — urgency FIRST so users see deals above the fold scroll
- *  4. CategoryShowcase  — primary browse-by-category entry
- *  5. FeaturedProducts  — newest laptops, main product feed
- *  6. BestSellers       — social proof via top sellers
- *  7. PriceRangeSection — budget filter (decision shortcut)
- *  8. PromoBanners      — trả góp + thu cũ đổi mới
- *  9. ServiceCards      — repair / trade-in / install — full-service ecosystem
- * 10. Testimonials      — social proof before final CTA
- * 11. ContactCta        — final CTA: tư vấn / liên hệ
- *
- * Removed: AnimatedBackground (perf, visual noise on mobile), BrandStrip
- * (overlaps CategoryShowcase), NeedCollections (overlaps CategoryShowcase),
- * PCComponentsSection (PC parts belong on the PC builder page, not home),
- * StatsBar (marketing fluff, no decision value), BlogTips (blog has its
- * own /cau-hoi-thuong-gap + blog page — duplicate).
+ * Trang chủ LapLap Laptop — bố cục retail hiện đại, tối ưu SSR + ISR (60s):
+ *  1. HeroSection       — 3 cột Bento (Danh mục + Slider + 2 thẻ ưu đãi) + Thanh 3 tiện ích nhanh
+ *  2. FeaturedProducts  — "Máy mới về" (lưới 5 cột, SSR tức thì)
+ *  3. FlashSale         — "SẢN PHẨM NỔI BẬT" (khung xanh dương đậm, carousel 5 máy, SSR tức thì)
+ *  4. ProductSection    — "Laptop giá tốt & Hiệu năng cao" (lưới 5 cột)
+ *  5. BestSellers       — Thương hiệu nổi bật (lưới 5 cột)
+ *  6. PriceRangeSection — Chọn nhanh theo tầm giá
+ *  7. ServiceCards      — Hệ sinh thái dịch vụ (sửa chữa, nâng cấp, bảo hành)
+ *  8. Testimonials      — Đánh giá & khách hàng thực tế
+ *  9. ContactCta        — Kêu gọi tư vấn & liên hệ cửa hàng
  */
 export default async function ClientHomePage() {
-  const initialLaptops = await getHomeInitialLaptops(12);
+  const initialLaptops = await getHomeInitialLaptops(15);
+
+  // Tách 5 máy tiếp theo cho mục Laptop hiệu năng cao / giá tốt (fallback nếu ít hơn 10 máy)
+  const secondRowLaptops =
+    initialLaptops.length > 5 ? initialLaptops.slice(5, 10) : initialLaptops.slice(0, 5);
 
   return (
-    <div className="relative bg-background">
-      <HeroSection />
-      <TrustBar />
+    <div className="relative bg-[#f6f7fa] dark:bg-background">
+      <HeroSection initialProducts={initialLaptops} />
+      <FeaturedProducts initialProducts={initialLaptops.slice(0, 5)} />
       <FlashSale initialProducts={initialLaptops} />
-      <CategoryShowcase />
-      <FeaturedProducts initialProducts={initialLaptops.slice(0, 8)} />
+      <ProductSection
+        title="Hiệu năng cao · Gaming & Đồ họa"
+        description="Cấu hình mạnh mẽ cho thiết kế 3D, lập trình, dựng phim và chiến game."
+        kind="laptop"
+        sort="price_desc"
+        limit={5}
+        moreHref="/products?kind=laptop&sort=price_desc"
+        initialProducts={secondRowLaptops}
+      />
       <BestSellers />
       <PriceRangeSection />
-      <PromoBanners />
       <ServiceCards />
       <Testimonials />
       <ContactCta />

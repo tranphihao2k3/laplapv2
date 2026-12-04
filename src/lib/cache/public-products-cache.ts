@@ -48,6 +48,7 @@ export function invalidateStorefrontCache(): void {
   try {
     revalidatePath("/");
     revalidatePath("/products");
+    revalidatePath("/products/[slug]", "page");
   } catch {
     // Bỏ qua nếu gọi ngoài request context (VD: script/test)
   }

@@ -8,9 +8,14 @@
  * Mỗi section được Reveal-animate khi user cuộn tới.
  */
 
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  getPublicProductsCache,
+  setPublicProductsCache,
+} from "@/lib/cache/public-products-cache";
 import { getShopInfoForRequest, getBrandNameForRequest } from "@/lib/request-shop";
 import { env } from "@/lib/env";
 import { formatCurrency } from "@/lib/utils";
@@ -25,8 +30,15 @@ import { ProductTabs } from "@/components/client/product/product-tabs";
 import { Reveal } from "@/components/client/home/reveal";
 import { ScrollProgressBar } from "@/components/client/product/scroll-progress-bar";
 import type { ProductWithVariants } from "@/components/client/product/types";
+import { ShieldCheck, CreditCard, Wrench } from "lucide-react";
 
-async function getProductBySlug(slug: string): Promise<ProductWithVariants | null> {
+export const revalidate = 60;
+
+const getProductBySlug = cache(async (slug: string): Promise<ProductWithVariants | null> => {
+  const cacheKey = `ssr:product:${slug}`;
+  const cached = getPublicProductsCache<ProductWithVariants>(cacheKey);
+  if (cached) return cached;
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = createAdminClient() as any;
 
@@ -40,38 +52,56 @@ async function getProductBySlug(slug: string): Promise<ProductWithVariants | nul
     .maybeSingle();
   if (!product) return null;
 
-  let brand: { id: string; name: string } | null = null;
-  if (product.brand_id) {
-    const { data: b } = await supabase.from("brands").select("id, name").eq("id", product.brand_id).maybeSingle();
-    if (b) brand = b;
-  }
-  let category: { id: string; name: string } | null = null;
-  if (product.category_id) {
-    const { data: c } = await supabase.from("categories").select("id, name").eq("id", product.category_id).maybeSingle();
-    if (c) category = c;
-  }
+  // Chạy song song 4 truy vấn độc lập thay vì nối đuôi nhau
+  const [brandRes, categoryRes, variantsRes, giftLinksRes] = await Promise.all([
+    product.brand_id
+      ? supabase.from("brands").select("id, name").eq("id", product.brand_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    product.category_id
+      ? supabase.from("categories").select("id, name").eq("id", product.category_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase
+      .from("product_variants")
+      .select("id, sku, name, attributes, specs, selling_price, cost_price, weight, is_active")
+      .eq("product_id", product.id)
+      .order("selling_price", { ascending: true }),
+    supabase
+      .from("product_gifts")
+      .select("gift_product_id")
+      .eq("product_id", product.id),
+  ]);
 
-  const { data: rawVariants } = await supabase
-    .from("product_variants")
-    .select("id, sku, name, attributes, specs, selling_price, cost_price, weight, is_active")
-    .eq("product_id", product.id)
-    .order("selling_price", { ascending: true });
+  const brand: { id: string; name: string } | null = brandRes.data ?? null;
+  const category: { id: string; name: string } | null = categoryRes.data ?? null;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const variants: any[] = rawVariants ?? [];
+  const variants: any[] = variantsRes.data ?? [];
   const activeVariants = variants.filter((v: { is_active?: boolean | null }) => v.is_active !== false);
 
-  // Fetch stock levels for active variants.
+  const giftIds = (giftLinksRes.data ?? [])
+    .map((r: { gift_product_id: string | null }) => r.gift_product_id)
+    .filter((id: string | null): id is string => Boolean(id));
+
+  // Chạy song song tồn kho + chi tiết quà tặng
+  const [stocksRes, giftRowsRes] = await Promise.all([
+    activeVariants.length > 0
+      ? supabase
+          .from("stock_levels")
+          .select("product_variant_id, available_qty")
+          .in("product_variant_id", activeVariants.map((v: { id: string }) => v.id))
+      : Promise.resolve({ data: [] }),
+    giftIds.length > 0
+      ? supabase
+          .from("products")
+          .select("id, name, slug, thumbnail_url")
+          .in("id", giftIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+
   const stockByVariant = new Map<string, number>();
-  if (activeVariants.length > 0) {
-    const { data: rawStocks } = await supabase
-      .from("stock_levels")
-      .select("product_variant_id, available_qty")
-      .in("product_variant_id", activeVariants.map((v: { id: string }) => v.id));
-    for (const s of (rawStocks ?? []) as { product_variant_id: string | null; available_qty: number | null }[]) {
-      if (!s.product_variant_id) continue;
-      stockByVariant.set(s.product_variant_id, (stockByVariant.get(s.product_variant_id) ?? 0) + (s.available_qty ?? 0));
-    }
+  for (const s of (stocksRes.data ?? []) as { product_variant_id: string | null; available_qty: number | null }[]) {
+    if (!s.product_variant_id) continue;
+    stockByVariant.set(s.product_variant_id, (stockByVariant.get(s.product_variant_id) ?? 0) + (s.available_qty ?? 0));
   }
 
   // Gallery: ưu tiên mảng images, fallback về thumbnail_url.
@@ -97,22 +127,10 @@ async function getProductBySlug(slug: string): Promise<ProductWithVariants | nul
         )
       : null;
 
-  // Lấy danh sách quà tặng kèm từ bảng product_gifts
   let gifts: { id: string; name: string; slug: string | null; thumbnail_url: string | null }[] = [];
-  const { data: giftLinks } = await supabase
-    .from("product_gifts")
-    .select("gift_product_id")
-    .eq("product_id", product.id);
-  const giftIds = (giftLinks ?? [])
-    .map((r: { gift_product_id: string | null }) => r.gift_product_id)
-    .filter((id: string | null): id is string => Boolean(id));
   if (giftIds.length > 0) {
-    const { data: giftRows } = await supabase
-      .from("products")
-      .select("id, name, slug, thumbnail_url")
-      .in("id", giftIds);
     const giftMap = new Map(
-      ((giftRows ?? []) as { id: string; name: string; slug: string | null; thumbnail_url: string | null }[]).map(
+      ((giftRowsRes.data ?? []) as { id: string; name: string; slug: string | null; thumbnail_url: string | null }[]).map(
         (g) => [g.id, g],
       ),
     );
@@ -121,7 +139,7 @@ async function getProductBySlug(slug: string): Promise<ProductWithVariants | nul
       .filter((g: { id: string; name: string; slug: string | null; thumbnail_url: string | null } | undefined): g is { id: string; name: string; slug: string | null; thumbnail_url: string | null } => Boolean(g));
   }
 
-  return {
+  const result: ProductWithVariants = {
     id: product.id,
     name: product.name,
     slug: product.slug,
@@ -149,13 +167,22 @@ async function getProductBySlug(slug: string): Promise<ProductWithVariants | nul
     images,
     gifts,
   };
-}
+
+  setPublicProductsCache(cacheKey, result);
+  return result;
+});
 
 async function getRelatedProducts(
   categoryId: string | null,
   excludeId: string,
 ): Promise<{ id: string; name: string; slug: string; price: number; thumbnail_url: string | null }[]> {
   if (!categoryId) return [];
+  const cacheKey = `ssr:related:${categoryId}:${excludeId}`;
+  const cached = getPublicProductsCache<
+    { id: string; name: string; slug: string; price: number; thumbnail_url: string | null }[]
+  >(cacheKey);
+  if (cached) return cached;
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = createAdminClient() as any;
 
@@ -216,7 +243,7 @@ async function getRelatedProducts(
     }
   }
 
-  return data
+  const related = data
     .filter((p: { id: string }) => inStockProducts.has(p.id))
     .slice(0, 8)
     .map((p: { id: string; name: string; slug: string | null; thumbnail_url: string | null }) => ({
@@ -226,6 +253,9 @@ async function getRelatedProducts(
       price: priceMap.get(p.id) ?? 0,
       thumbnail_url: p.thumbnail_url,
     }));
+
+  setPublicProductsCache(cacheKey, related);
+  return related;
 }
 
 export async function generateMetadata({
@@ -315,8 +345,10 @@ export default async function ProductDetailPage({
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const related = await getRelatedProducts(product.category?.id ?? null, product.id);
-  const shop = await getShopInfoForRequest();
+  const [related, shop] = await Promise.all([
+    getRelatedProducts(product.category?.id ?? null, product.id),
+    getShopInfoForRequest(),
+  ]);
 
   const hasSpecs = (product.variants?.[0]?.specs &&
     Object.values(product.variants[0].specs as Record<string, string>).some((v) => v?.trim())) as boolean | undefined;
@@ -378,68 +410,118 @@ export default async function ProductDetailPage({
   };
 
   return (
-    <div className="container relative overflow-x-clip py-4 pb-24 sm:py-6 sm:pb-28 lg:py-8 lg:pb-12">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
-
-      {/* Top scroll progress bar */}
-      <ScrollProgressBar />
-
-      {/* Breadcrumb */}
-      <Reveal variant="fade-up" duration={500}>
-        <Breadcrumb
-          items={[
-            { label: "Trang chủ", href: "/" },
-            { label: "Sản phẩm", href: "/products" },
-            ...(product.category
-              ? [{ label: product.category.name, href: `/products?category=${product.category.id}` }]
-              : []),
-            { label: product.name },
-          ]}
+    <div className="min-h-screen bg-[#f6f9fd] dark:bg-background">
+      <div className="container relative overflow-x-clip py-4 pb-24 sm:py-6 sm:pb-28 lg:py-7 lg:pb-14">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
         />
-      </Reveal>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        />
 
-      {/* Main section */}
-      <div className="mt-3 grid gap-5 sm:mt-7 sm:gap-8 lg:grid-cols-2 lg:items-start lg:gap-12">
-        <Reveal variant="fade-left" duration={700} className="lg:sticky lg:top-20">
-          <ProductGallery images={product.images} productName={product.name} />
+        {/* Top scroll progress bar */}
+        <ScrollProgressBar />
+
+        {/* Breadcrumb */}
+        <Reveal variant="fade-up" duration={450}>
+          <div className="mb-3 sm:mb-4">
+            <Breadcrumb
+              items={[
+                { label: "Trang chủ", href: "/" },
+                { label: "Sản phẩm", href: "/products" },
+                ...(product.category
+                  ? [{ label: product.category.name, href: `/products?category=${product.category.id}` }]
+                  : []),
+                { label: product.name },
+              ]}
+            />
+          </div>
         </Reveal>
-        <Reveal variant="fade-right" duration={700} delay={150}>
-          <ProductInfo product={product} consultPhone={shop.phone} />
+
+        {/* Main Showcase Card */}
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_6px_28px_-12px_rgba(15,23,42,0.06)] dark:border-border dark:bg-card sm:p-6 lg:p-8">
+          <div className="grid gap-6 sm:gap-8 lg:grid-cols-2 lg:items-start lg:gap-10">
+            <Reveal variant="fade-left" duration={600} className="lg:sticky lg:top-20">
+              <ProductGallery images={product.images} productName={product.name} />
+            </Reveal>
+            <Reveal variant="fade-right" duration={600} delay={100}>
+              <ProductInfo product={product} consultPhone={shop.phone} />
+            </Reveal>
+          </div>
+        </div>
+
+        {/* 3-Item Quick Trust Strip */}
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            {
+              icon: ShieldCheck,
+              title: "Bao test 7 ngày đổi trả",
+              sub: "Kiểm tra trực tiếp phần cứng, hoàn tiền / đổi máy nếu có lỗi",
+              accent: "bg-emerald-50 text-emerald-600",
+            },
+            {
+              icon: CreditCard,
+              title: "Trả góp 0% · Duyệt 15 phút",
+              sub: "Hỗ trợ thẻ tín dụng & CCCD, thủ tục nhanh gọn tại Cần Thơ",
+              accent: "bg-sky-50 text-sky-600",
+            },
+            {
+              icon: Wrench,
+              title: "Cài đặt & vệ sinh trọn đời",
+              sub: "Miễn phí cài Windows, phần mềm và hỗ trợ nâng cấp RAM/SSD",
+              accent: "bg-blue-50 text-blue-600",
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.03)] dark:border-border dark:bg-card"
+              >
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.accent}`}>
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-bold text-slate-900 dark:text-foreground">
+                    {item.title}
+                  </p>
+                  <p className="text-[11.5px] text-slate-500 dark:text-muted-foreground">
+                    {item.sub}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Detail tabs inside elevated white card */}
+        <Reveal variant="fade-up" duration={600}>
+          <div className="mt-6 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_20px_-10px_rgba(15,23,42,0.05)] dark:border-border dark:bg-card sm:mt-8 sm:p-6 lg:p-8">
+            <ProductTabs
+              hasSpecs={!!hasSpecs}
+              description={
+                <ProductDescription
+                  description={product.description}
+                  shortDescription={product.short_description}
+                  productName={product.name}
+                  specs={product.variants?.[0]?.specs as Record<string, string> | null}
+                />
+              }
+              specs={hasSpecs ? <ProductSpecs product={product} /> : null}
+              policy={<WarrantyPolicy />}
+            />
+          </div>
+        </Reveal>
+
+        {/* Related products */}
+        <Reveal variant="fade-up" duration={600}>
+          <div className="mt-8 sm:mt-12">
+            <RelatedProducts products={related} />
+          </div>
         </Reveal>
       </div>
-
-      {/* Detail tabs — sticky trên mobile */}
-      <Reveal variant="fade-up" duration={700}>
-        <div className="mt-10 sm:mt-20">
-          <ProductTabs
-            hasSpecs={!!hasSpecs}
-            description={
-              <ProductDescription
-                description={product.description}
-                shortDescription={product.short_description}
-                productName={product.name}
-                specs={product.variants?.[0]?.specs as Record<string, string> | null}
-              />
-            }
-            specs={hasSpecs ? <ProductSpecs product={product} /> : null}
-            policy={<WarrantyPolicy />}
-          />
-        </div>
-      </Reveal>
-
-      {/* Related products */}
-      <Reveal variant="fade-up" duration={700}>
-        <div className="mt-12 sm:mt-24">
-          <RelatedProducts products={related} />
-        </div>
-      </Reveal>
     </div>
   );
 }

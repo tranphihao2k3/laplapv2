@@ -10,12 +10,12 @@ export function BestSellers() {
 
   return (
     <ProductSection
-      title={`Nổi bật từ ${topBrand.label}`}
-      eyebrow="Thương hiệu hàng đầu"
+      title={`Laptop ${topBrand.label} nổi bật`}
+      description={`Tuyển chọn các mẫu ${topBrand.label} bán chạy và bền bỉ nhất.`}
       sort="newest"
       brand={topBrand.value}
-      limit={4}
-      moreHref={`/products?brand=${topBrand.value}`}
+      limit={5}
+      moreHref={`/products?kind=laptop&brand=${topBrand.value}`}
     />
   );
 }
