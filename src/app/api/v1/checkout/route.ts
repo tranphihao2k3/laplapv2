@@ -10,6 +10,7 @@ import { giftStockService } from "@/server/services/gift-stock-service";
 import { checkoutWarrantyService } from "@/server/services/checkout-warranty-service";
 import { resolveVoucher, type VoucherRow } from "@/lib/vouchers/resolve";
 import { posVoucherIdentity } from "@/lib/vouchers/identity";
+import { invalidateStorefrontCache } from "@/lib/cache/public-products-cache";
 
 export async function POST(req: NextRequest) {
   try {
@@ -239,6 +240,9 @@ export async function POST(req: NextRequest) {
       } catch (archiveErr) {
         console.warn("[checkout] tự động lưu trữ sản phẩm hết hàng thất bại:", archiveErr);
       }
+
+      // Xoá cache storefront ngay để tồn kho / trạng thái hết hàng cập nhật tức thì
+      invalidateStorefrontCache();
     }
 
     // Đồng bộ bảo hành: tạo/cập nhật warranty cho các dòng có chỉ định

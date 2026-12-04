@@ -9,6 +9,9 @@ import { PromoBanners } from "@/components/client/home/promo-banners";
 import { ServiceCards } from "@/components/client/home/service-cards";
 import { Testimonials } from "@/components/client/home/testimonials";
 import { ContactCta } from "@/components/client/home/contact-cta";
+import { getHomeInitialLaptops } from "@/lib/home/get-home-initial-data";
+
+export const revalidate = 60;
 
 /**
  * Block ordering is intentional and conversion-driven.
@@ -31,14 +34,16 @@ import { ContactCta } from "@/components/client/home/contact-cta";
  * StatsBar (marketing fluff, no decision value), BlogTips (blog has its
  * own /cau-hoi-thuong-gap + blog page — duplicate).
  */
-export default function ClientHomePage() {
+export default async function ClientHomePage() {
+  const initialLaptops = await getHomeInitialLaptops(12);
+
   return (
     <div className="relative bg-background">
       <HeroSection />
       <TrustBar />
-      <FlashSale />
+      <FlashSale initialProducts={initialLaptops} />
       <CategoryShowcase />
-      <FeaturedProducts />
+      <FeaturedProducts initialProducts={initialLaptops.slice(0, 8)} />
       <BestSellers />
       <PriceRangeSection />
       <PromoBanners />

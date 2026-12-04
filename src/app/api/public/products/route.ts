@@ -4,6 +4,10 @@ import { ramSize, storageSize } from "@/lib/normalize-ram";
 import { keepValidNeedTags, priceBucketOf } from "@/lib/product-collections";
 import { mergeVariants, type VariantForMerge } from "@/lib/products/merge-variant-specs";
 import { kindForProduct, parseProductKind, type ProductKind } from "@/lib/product-kind";
+import {
+  getPublicProductsCache,
+  setPublicProductsCache,
+} from "@/lib/cache/public-products-cache";
 
 type VariantRow = VariantForMerge;
 
@@ -75,6 +79,13 @@ function normalizeSpec(value: unknown): string {
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
+  const cacheKey = `api:public:products:${sp.toString()}`;
+  const cached = getPublicProductsCache<Record<string, unknown>>(cacheKey);
+  if (cached) {
+    return NextResponse.json(cached, {
+      headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=180" },
+    });
+  }
 
   const q = (sp.get("q") ?? "").trim().toLowerCase();
   const brand = sp.get("brand") ?? "";
@@ -409,7 +420,7 @@ export async function GET(req: NextRequest) {
     const start = (page - 1) * limit;
     const paged = items.slice(start, start + limit);
 
-    return NextResponse.json({
+    const payload = {
       items: paged,
       total,
       page,
@@ -418,6 +429,10 @@ export async function GET(req: NextRequest) {
       kind,
       categoryExpanded,
       categoryMatched: resolvedCategoryIds?.length ?? 0,
+    };
+    setPublicProductsCache(cacheKey, payload);
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=180" },
     });
   } catch {
     return NextResponse.json({

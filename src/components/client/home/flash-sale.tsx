@@ -4,7 +4,7 @@ import { Reveal } from "./reveal";
 import { useEffect, useState } from "react";
 import { Zap, ArrowRight, Clock, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useHomeProducts } from "./use-home-data";
+import { useHomeProducts, type PublicProduct } from "./use-home-data";
 import Image from "next/image";
 import { formatCurrency } from "@/lib/utils";
 
@@ -132,10 +132,12 @@ function shuffleProducts<T>(items: T[]): T[] {
   return arr;
 }
 
-export function FlashSale() {
-  const { data, isLoading } = useHomeProducts({ sort: "newest", limit: 12 });
-  const rawItems = data?.items;
-  const [pool, setPool] = useState<NonNullable<typeof rawItems>>([]);
+export function FlashSale({ initialProducts }: { initialProducts?: PublicProduct[] }) {
+  const hasInitial = Boolean(initialProducts && initialProducts.length > 0);
+  const { data, isLoading: queryLoading } = useHomeProducts({ sort: "newest", limit: 12 }, !hasInitial);
+  const isLoading = !hasInitial && queryLoading;
+  const rawItems = hasInitial ? initialProducts : data?.items;
+  const [pool, setPool] = useState<PublicProduct[]>(() => initialProducts ?? []);
   const [batchIndex, setBatchIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const { h, m, s } = useCountdown(5);

@@ -80,10 +80,11 @@ function buildKey(params: HomeProductParams) {
   return sp.toString();
 }
 
-export function useHomeProducts(params: HomeProductParams = {}) {
+export function useHomeProducts(params: HomeProductParams = {}, enabled = true) {
   const key = buildKey(params);
   return useQuery<ProductListResponse>({
     queryKey: ["home-products", key],
+    enabled,
     queryFn: async () => {
       const res = await fetch(`/api/public/products?${key}`);
       if (!res.ok) throw new Error("Không tải được sản phẩm");

@@ -1,9 +1,9 @@
 "use client";
 
 import { ProductSection } from "./product-section";
-import { Laptop } from "lucide-react";
+import type { PublicProduct } from "./use-home-data";
 
-export function FeaturedProducts() {
+export function FeaturedProducts({ initialProducts }: { initialProducts?: PublicProduct[] }) {
   return (
     <ProductSection
       title="Laptop mới về"
@@ -13,6 +13,7 @@ export function FeaturedProducts() {
       sort="newest"
       limit={8}
       moreHref="/products?kind=laptop&sort=newest"
+      initialProducts={initialProducts}
     />
   );
 }

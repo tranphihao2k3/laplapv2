@@ -2,6 +2,7 @@ import { Errors, paginated, rangeOf, type Paginated } from "@/lib/api/response";
 import { requireOrg } from "@/lib/api/guard";
 import type { DB } from "@/lib/api/guard";
 import { applyFilters } from "@/lib/api/query-filter";
+import { invalidateStorefrontCache } from "@/lib/cache/public-products-cache";
 import type { Database } from "@/types/database";
 import type { ListQuery } from "./_crud-factory";
 
@@ -312,6 +313,7 @@ export const productsService = {
 
     await syncProductGifts(db, data.id, giftProductIds);
     const withGifts = await attachGifts(db, [data as ProductRow]);
+    invalidateStorefrontCache();
     return withGifts[0];
   },
 
@@ -338,6 +340,7 @@ export const productsService = {
     }
 
     const withGifts = await attachGifts(db, [data as ProductRow]);
+    invalidateStorefrontCache();
     return withGifts[0];
   },
 
@@ -357,6 +360,7 @@ export const productsService = {
       await deleteStorageFiles(db, pathsToDelete);
     }
 
+    invalidateStorefrontCache();
     return { id };
   },
 };

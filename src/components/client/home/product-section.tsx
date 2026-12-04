@@ -1,7 +1,7 @@
 "use client";
 
 import { HomeProductCard } from "./home-product-card";
-import { useHomeProducts } from "./use-home-data";
+import { useHomeProducts, type PublicProduct } from "./use-home-data";
 import { Reveal } from "./reveal";
 import { SectionHeader } from "./section-header";
 import { useAddToCart } from "@/components/client/cart/add-to-cart";
@@ -19,6 +19,7 @@ export function ProductSection({
   limit = 8,
   moreHref = "/products",
   className,
+  initialProducts,
 }: {
   title: string;
   eyebrow?: string;
@@ -31,9 +32,15 @@ export function ProductSection({
   limit?: number;
   moreHref?: string;
   className?: string;
+  initialProducts?: PublicProduct[];
 }) {
-  const { data, isLoading } = useHomeProducts({ sort, brand, category, kind, limit });
-  const products = data?.items ?? [];
+  const hasInitial = Boolean(initialProducts && initialProducts.length > 0);
+  const { data, isLoading: queryLoading } = useHomeProducts(
+    { sort, brand, category, kind, limit },
+    !hasInitial,
+  );
+  const isLoading = !hasInitial && queryLoading;
+  const products = hasInitial ? initialProducts! : (data?.items ?? []);
   const addToCart = useAddToCart();
 
   if (!isLoading && products.length === 0) return null;
