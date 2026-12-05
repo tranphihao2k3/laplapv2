@@ -18,13 +18,19 @@ export const revalidate = 60;
 export async function generateMetadata(): Promise<Metadata> {
   const store = await getStoreInfoForRequest();
   const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
-  const title = `${store.name} — Mua Bán Laptop Cũ & Mới Uy Tín Tại Cần Thơ`;
-  const description = `${store.name} chuyên laptop cũ Like New 99%, laptop Gaming RTX, MacBook, laptop văn phòng & sinh viên tại Cần Thơ. Bao test 7 ngày, trả góp 0%, bảo hành uy tín.`;
+  const hasCanTho = /cần thơ|can tho/i.test(store.name);
+  const brandDisplay = hasCanTho ? store.name : `${store.name} Cần Thơ`;
+  const title = `${brandDisplay} (laplapcantho) — Mua Bán Laptop Cũ & Mới Uy Tín`;
+  const description = `${brandDisplay} (laplapcantho) chuyên laptop cũ Like New 99%, laptop Gaming RTX, MacBook, laptop văn phòng & sinh viên tại Cần Thơ. Bao test 7 ngày, trả góp 0%, bảo hành uy tín.`;
 
   return {
     title: { absolute: title },
     description,
     keywords: [
+      "laplapcantho",
+      "LapLap Cần Thơ",
+      "LapLap Laptop",
+      "LapLap",
       "laptop cũ Cần Thơ",
       "mua laptop Cần Thơ",
       "laptop gaming Cần Thơ",
@@ -73,15 +79,46 @@ export default async function ClientHomePage() {
   const secondRowLaptops =
     initialLaptops.length > 5 ? initialLaptops.slice(5, 10) : initialLaptops.slice(0, 5);
 
+  const sameAs = [
+    store.social_links?.facebook,
+    store.social_links?.tiktok,
+    store.social_links?.youtube,
+    store.social_links?.instagram,
+    store.social_links?.zalo,
+  ].filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)));
+
+  let hostName = "";
+  try {
+    const parsed = new URL(baseUrl);
+    if (parsed.hostname && !/localhost|127\.0\.0\.1/.test(parsed.hostname)) {
+      hostName = parsed.hostname.replace(/^www\./, "");
+    }
+  } catch {
+    /* ignore */
+  }
+
+  const alternateNames = Array.from(
+    new Set([
+      "LapLap Cần Thơ",
+      "laplapcantho",
+      "LapLap Laptop",
+      "LapLap",
+      ...(hostName ? [hostName] : []),
+    ]),
+  );
+
   // Structured Data: LocalBusiness (ComputerStore) + WebSite SearchAction + Featured ItemList
   const storeJsonLd = {
     "@context": "https://schema.org",
     "@type": "ComputerStore",
+    "@id": `${baseUrl}/#store`,
     name: store.name,
+    alternateName: alternateNames,
     url: baseUrl,
     telephone: phone,
     email: store.email,
     description: store.description,
+    ...(sameAs.length > 0 ? { sameAs } : {}),
     priceRange: "5.000.000₫ - 50.000.000₫",
     address: {
       "@type": "PostalAddress",
@@ -108,8 +145,11 @@ export default async function ClientHomePage() {
   const websiteJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": `${baseUrl}/#website`,
     name: store.name,
+    alternateName: alternateNames,
     url: baseUrl,
+    publisher: { "@id": `${baseUrl}/#store` },
     potentialAction: {
       "@type": "SearchAction",
       target: {

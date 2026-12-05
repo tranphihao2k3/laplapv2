@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookieSettingsLink } from "@/components/client/cookie/cookie-settings-link";
 import { getStoreInfoCached } from "@/lib/store-info-cached";
 import { getFooterSettingsCached } from "@/lib/footer-settings-cached";
 import { telHref } from "@/lib/shop-info";
@@ -185,6 +186,7 @@ export async function ClientFooter() {
             <Link href="/chinh-sach-bao-mat" className="hover:text-foreground">
               Bảo mật
             </Link>
+            <CookieSettingsLink />
             <TradeBadge />
           </div>
         </div>

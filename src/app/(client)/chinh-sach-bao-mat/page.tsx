@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import { env } from "@/lib/env";
 import { getBrandNameForRequest } from "@/lib/request-shop";
 import { PolicyPage, type PolicySection } from "@/components/shared/policy-page";
+import { CookieSettingsLink } from "@/components/client/cookie/cookie-settings-link";
 
 const SITE = env.NEXT_PUBLIC_APP_URL;
 
@@ -95,8 +96,13 @@ const sections: PolicySection[] = [
     content: (
       <>
         <p>
-          Website sử dụng cookie để nâng cao trải nghiệm người dùng. Bạn có thể tắt cookie
-          trong cài đặt trình duyệt, tuy nhiên một số tính năng có thể bị giới hạn.
+          Website sử dụng cookie để nâng cao trải nghiệm người dùng. Ở lần truy cập đầu tiên, chúng tôi sẽ hỏi
+          ý kiến của bạn: cookie phân tích và quảng cáo <strong>chỉ được bật khi bạn đồng ý</strong>. Bạn có thể
+          thay đổi lựa chọn bất cứ lúc nào tại{" "}
+          <CookieSettingsLink className="font-semibold text-sky-700 underline underline-offset-2">
+            Cài đặt cookie
+          </CookieSettingsLink>
+          .
         </p>
         <ul>
           <li>

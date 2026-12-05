@@ -115,7 +115,7 @@ export default function DoanhThuPage() {
       filterValues={filter}
       onFilterChange={(next) => setFilter({ ...filter, ...next })}
       filterResetValues={resetValues}
-      exportFilename={`bao-cao-doanh-thu-${today.toISOString().slice(0, 10)}.xlsx`}
+      exportFilename={`bao-cao-doanh-thu-thue-${filter.from || "dau-ky"}_den_${filter.to || today.toISOString().slice(0, 10)}.xlsx`}
       loading={isLoading}
       summary={[
         { label: "Tổng doanh thu", value: vnd(summary?.totalRevenue ?? 0), icon: Banknote, tone: "success" },

@@ -2,19 +2,16 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, PackagePlus, Plus, Search, X } from "lucide-react";
+import { Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCrudList } from "@/lib/api/admin-crud";
-import { httpGet, httpPost } from "@/lib/api/http";
+import { httpGet } from "@/lib/api/http";
 import type { Paginated } from "@/lib/api/response";
-import {
-  COMBO_GIFT_PRODUCTS,
-  DEFAULT_COMBO_GIFT_STOCK,
-} from "@/lib/products/combo-gifts";
+import { COMBO_GIFT_PRODUCTS } from "@/lib/products/combo-gifts";
 
 export type GiftProductLite = {
   id: string;
@@ -72,19 +69,15 @@ function scoreMatch(productName: string, keyword: string): number {
   return 0;
 }
 
-async function findGiftProduct(
-  keyword: string,
-  excludeProductId?: string,
-): Promise<GiftProductLite | null> {
+async function fetchGiftProduct(keyword: string): Promise<GiftProductLite | null> {
   const data = await httpGet<Paginated<GiftProductLite>>("/v1/products", {
     search: keyword,
     page: 1,
     pageSize: 20,
   });
-  const items = (data.items ?? []).filter((p) => p.id !== excludeProductId);
   let best: GiftProductLite | null = null;
   let bestScore = 0;
-  for (const p of items) {
+  for (const p of data.items ?? []) {
     const s = scoreMatch(p.name, keyword);
     if (s > bestScore) {
       bestScore = s;
@@ -92,6 +85,42 @@ async function findGiftProduct(
     }
   }
   return bestScore >= 60 ? best : null;
+}
+
+/**
+ * Cache cấp module: mỗi từ khoá quà chỉ gọi API 1 lần cho cả phiên admin.
+ * Combo quà không cần check kho → resolve sẵn từ trước, click là chọn ngay.
+ */
+const giftPromiseCache = new Map<string, Promise<GiftProductLite | null>>();
+const giftValueCache = new Map<string, GiftProductLite | null>();
+
+function resolveGift(keyword: string): Promise<GiftProductLite | null> {
+  const key = normalize(keyword);
+  let p = giftPromiseCache.get(key);
+  if (!p) {
+    p = fetchGiftProduct(keyword)
+      .then((hit) => {
+        giftValueCache.set(key, hit);
+        return hit;
+      })
+      .catch((err) => {
+        giftPromiseCache.delete(key);
+        throw err;
+      });
+    giftPromiseCache.set(key, p);
+  }
+  return p;
+}
+
+/** Đọc đồng bộ nếu đã có trong cache; `undefined` = chưa resolve xong. */
+function peekGift(keyword: string): GiftProductLite | null | undefined {
+  return giftValueCache.get(normalize(keyword));
+}
+
+const ALL_COMBO_KEYWORDS = Array.from(new Set(GIFT_COMBOS.flatMap((c) => c.items as readonly string[])));
+
+function prefetchComboGifts() {
+  for (const kw of ALL_COMBO_KEYWORDS) void resolveGift(kw).catch(() => {});
 }
 
 /**
@@ -109,7 +138,6 @@ export function GiftProductPicker({
   const [open, setOpen] = useState(false);
   const [comboId, setComboId] = useState<GiftComboId | "">("");
   const [applying, setApplying] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [extraDraft, setExtraDraft] = useState(extraValue);
   const [addingExtra, setAddingExtra] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -118,6 +146,11 @@ export function GiftProductPicker({
   useEffect(() => {
     setExtraDraft(extraValue);
   }, [extraValue]);
+
+  // Resolve sẵn SP quà của các combo ngay khi mở form (song song, cache cả phiên)
+  useEffect(() => {
+    prefetchComboGifts();
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 300);
@@ -160,45 +193,54 @@ export function GiftProductPicker({
     onChange(value.filter((v) => v.id !== id));
   };
 
+  const commitCombo = useCallback(
+    (items: readonly string[], hits: Array<GiftProductLite | null>) => {
+      const uniq = new Map<string, GiftProductLite>();
+      const missing: string[] = [];
+      hits.forEach((hit, i) => {
+        if (hit && hit.id !== excludeProductId) uniq.set(hit.id, hit);
+        else if (!hit) missing.push(items[i]);
+      });
+      comboIdsRef.current = new Set(uniq.keys());
+
+      // Đổi combo: gỡ quà thuộc combo (theo tên), giữ quà chọn tay / nhập thêm
+      const keepNonCombo = value.filter(
+        (g) => !ALL_COMBO_KEYWORDS.some((kw) => scoreMatch(g.name, kw) >= 60),
+      );
+      onChange([...keepNonCombo, ...uniq.values()]);
+
+      if (missing.length) {
+        toast.warning(`Chưa có SP quà: ${missing.join(", ")}. Thêm tay bằng ô tìm bên dưới.`);
+      }
+    },
+    [excludeProductId, onChange, value],
+  );
+
   const applyCombo = useCallback(
     async (id: GiftComboId) => {
       const combo = GIFT_COMBOS.find((c) => c.id === id);
       if (!combo) return;
       setComboId(id);
+
+      // Đường nhanh: đã có sẵn trong cache → chọn ngay, không chờ gì
+      const cached = combo.items.map((kw) => peekGift(kw));
+      if (cached.every((h) => h !== undefined)) {
+        commitCombo(combo.items, cached as Array<GiftProductLite | null>);
+        return;
+      }
+
+      // Chưa prefetch xong → đợi song song (không tuần tự như trước)
       setApplying(true);
       try {
-        const matched: GiftProductLite[] = [];
-        const missing: string[] = [];
-        for (const item of combo.items) {
-          const hit = await findGiftProduct(item, excludeProductId);
-          if (hit) matched.push(hit);
-          else missing.push(item);
-        }
-
-        const uniq = new Map<string, GiftProductLite>();
-        for (const g of matched) uniq.set(g.id, g);
-        comboIdsRef.current = new Set(uniq.keys());
-
-        // Đổi combo: gỡ quà thuộc combo (theo tên), giữ quà chọn tay / nhập thêm
-        const allComboKeywords = GIFT_COMBOS.flatMap((c) => c.items);
-        const keepNonCombo = value.filter(
-          (g) => !allComboKeywords.some((kw) => scoreMatch(g.name, kw) >= 60),
-        );
-
-        onChange([...keepNonCombo, ...uniq.values()]);
-
-        if (missing.length) {
-          toast.warning(`Chưa tìm thấy SP quà: ${missing.join(", ")}. Thêm tay bằng ô tìm bên dưới.`);
-        } else {
-          toast.success(`Đã chọn combo: ${combo.label}`);
-        }
+        const hits = await Promise.all(combo.items.map((kw) => resolveGift(kw)));
+        commitCombo(combo.items, hits);
       } catch {
         toast.error("Không áp dụng được combo quà tặng");
       } finally {
         setApplying(false);
       }
     },
-    [excludeProductId, onChange, value],
+    [commitCombo],
   );
 
   const addExtraGift = async () => {
@@ -216,8 +258,10 @@ export function GiftProductPicker({
       const next = [...value];
       const seen = new Set(next.map((g) => g.id));
 
-      for (const part of parts) {
-        const hit = await findGiftProduct(part, excludeProductId);
+      const hits = await Promise.all(parts.map((part) => resolveGift(part)));
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        const hit = hits[i] && hits[i]!.id !== excludeProductId ? hits[i] : null;
         if (hit && !seen.has(hit.id)) {
           next.push(hit);
           seen.add(hit.id);
@@ -252,8 +296,7 @@ export function GiftProductPicker({
               <button
                 key={c.id}
                 type="button"
-                disabled={applying}
-                onClick={() => applyCombo(c.id)}
+                onClick={() => void applyCombo(c.id)}
                 className={`rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${
                   active
                     ? "border-primary bg-primary/5 ring-1 ring-primary"
@@ -271,50 +314,9 @@ export function GiftProductPicker({
         {applying && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Đang khớp sản phẩm quà trong kho...
+            Đang chọn quà...
           </p>
         )}
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="h-8 w-full sm:w-auto"
-          disabled={seeding || applying}
-          onClick={async () => {
-            setSeeding(true);
-            try {
-              const res = await httpPost<{
-                items: Array<{
-                  name: string;
-                  product_id: string;
-                  created: boolean;
-                  stock_set: number;
-                }>;
-              }>("/v1/products/ensure-combo-gifts", {
-                stock_qty: DEFAULT_COMBO_GIFT_STOCK,
-              });
-              const created = res.items.filter((i) => i.created).length;
-              toast.success(
-                `Đã sẵn sàng ${res.items.length} SP quà (tồn ${DEFAULT_COMBO_GIFT_STOCK.toLocaleString("vi-VN")}/món)` +
-                  (created ? ` · mới tạo ${created}` : " · cập nhật tồn"),
-              );
-            } catch (e) {
-              const msg =
-                (e as { error?: { message?: string } })?.error?.message ??
-                "Không tạo được SP quà";
-              toast.error(msg);
-            } finally {
-              setSeeding(false);
-            }
-          }}
-        >
-          {seeding ? (
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-          )}
-          Tạo SP quà + tồn {DEFAULT_COMBO_GIFT_STOCK.toLocaleString("vi-VN")}
-        </Button>
       </div>
 
       {/* Ô nhập thêm */}

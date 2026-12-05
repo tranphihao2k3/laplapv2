@@ -3,6 +3,8 @@ import { ClientFooter } from "@/components/client/layout/client-footer";
 import { CompareBar } from "@/components/client/compare/compare-bar";
 import { VoucherFloatingWidget } from "@/components/client/vouchers/voucher-floating-widget";
 import { PageViewTracker } from "@/components/client/analytics/page-view-tracker";
+import { CookieConsentBanner } from "@/components/client/cookie/cookie-consent-banner";
+import { ConsentScripts } from "@/components/client/cookie/consent-scripts";
 
 /**
  * Bật ISR 60 giây cho nhóm route public (client) thay vì `force-dynamic`:
@@ -28,6 +30,8 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
       {/* Banner voucher góc dưới phải — tự ẩn khi không có voucher. */}
       <VoucherFloatingWidget />
       <PageViewTracker />
+      <ConsentScripts />
+      <CookieConsentBanner />
     </div>
   );
 }

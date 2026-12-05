@@ -6,6 +6,7 @@ import {
   normalizePagePath,
   shouldSkipPagePath,
 } from "@/lib/analytics/page-view";
+import { useHasConsent } from "@/lib/cookie-consent";
 
 const DEDUP_MS = 30_000;
 const STORAGE_PREFIX = "pv:";
@@ -56,8 +57,11 @@ function sendView(path: string) {
 export function PageViewTracker() {
   const pathname = usePathname();
   const lastSent = useRef<string | null>(null);
+  // Chỉ thống kê khi khách đồng ý cookie "Phân tích"
+  const allowed = useHasConsent("analytics");
 
   useEffect(() => {
+    if (!allowed) return;
     const path = normalizePagePath(pathname);
     if (!path || shouldSkipPagePath(path)) return;
     if (lastSent.current === path && recentlyTracked(path)) return;
@@ -68,7 +72,7 @@ export function PageViewTracker() {
     lastSent.current = path;
     markTracked(path);
     sendView(path);
-  }, [pathname]);
+  }, [pathname, allowed]);
 
   return null;
 }

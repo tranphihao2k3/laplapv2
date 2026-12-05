@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { toast } from "sonner";
-import { Plus, Trash2, Edit, Save, X, FileText, Cpu, Gift, Layers3, Eye, Pencil, ClipboardCopy, LayoutGrid, List, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ShieldCheck, Calendar } from "lucide-react";
+import { Plus, Trash2, Edit, Save, X, FileText, Cpu, Gift, Layers3, Eye, Pencil, ClipboardCopy, LayoutGrid, List, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ShieldCheck, Calendar, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +21,7 @@ import { GiftProductPicker, type GiftProductLite } from "@/components/admin/gift
 import { AIPasteBox, type ParseSuggestions, type ParseResult } from "@/components/admin/ai-paste-box";
 import { SpecAutocompleteInput } from "@/components/admin/spec-autocomplete-input";
 import { getSpecSuggestionsForField } from "@/lib/products/spec-suggestions";
+import { buildAutoDescriptionHtml, buildAutoShortDescription } from "@/lib/products/auto-description";
 import { Section } from "@/components/ui/section";
 import { ConfirmDeleteDialog } from "@/components/admin/confirm-delete-dialog";
 import {
@@ -823,7 +824,8 @@ export default function ProductsAdminPage() {
       const response = await fetch(`/api/v1/product-variants?product_id=${prod.id}`);
       const resData = (await response.json()) as ApiListResponse<VariantRow>;
       if (resData.ok && resData.data) {
-        const mapped = resData.data.items.map((v) => ({
+        const activeItems = resData.data.items.filter((v) => v.is_active !== false);
+        const mapped = activeItems.map((v) => ({
           id: v.id,
           sku: v.sku,
           name: v.name ?? "",
@@ -833,7 +835,7 @@ export default function ProductsAdminPage() {
         }));
         setVariants(mapped);
         // Tồn kho được nạp bởi effect (đọc stock_levels theo kho đang chọn).
-        const firstSpecs = resData.data.items.find((v) => v.specs && typeof v.specs === "object")?.specs;
+        const firstSpecs = activeItems.find((v) => v.specs && typeof v.specs === "object")?.specs;
         if (firstSpecs && typeof firstSpecs === "object") {
           const normalized = Object.fromEntries(
             Object.entries(firstSpecs).map(([k, v]) => [k, v == null ? "" : String(v)]),
@@ -1052,14 +1054,21 @@ export default function ProductsAdminPage() {
 
   const removeVariantFromForm = async (index: number, varId?: string) => {
     if (varId && editingProduct) {
-      if (confirm("Bạn có chắc chắn muốn xoá biến thể này khỏi hệ thống?")) {
-        try {
-          await deleteVariant.mutateAsync(varId);
-          toast.success("Đã xoá biến thể");
-        } catch (err) {
-          toast.error(getErrorMessage(err));
-        }
+      if (!confirm("Bạn có chắc chắn muốn xoá biến thể này khỏi hệ thống?")) {
+        return;
       }
+      try {
+        const res = (await deleteVariant.mutateAsync(varId)) as { id?: string; archived?: boolean } | undefined;
+        if (res?.archived) {
+          toast.success("Biến thể đã có lịch sử kho/đơn hàng → đã ẩn (ngừng bán) và đặt tồn về 0");
+        } else {
+          toast.success("Đã xoá biến thể");
+        }
+        setVariants((prev) => prev.filter((_, i) => i !== index));
+      } catch (err) {
+        toast.error(getErrorMessage(err));
+      }
+      return;
     }
     setVariants((prev) => prev.filter((_, i) => i !== index));
   };
@@ -1102,12 +1111,25 @@ export default function ProductsAdminPage() {
       return;
     }
 
+    // Tạo mới → chạy ngầm: reset form/đóng dialog ngay, request tiếp tục ở background.
+    // (Closure của lần render này đã giữ snapshot toàn bộ state form nên reset không ảnh hưởng.)
+    const background = !editingProduct;
+    const bgToastId = background ? toast.loading(`Đang lưu "${name}"...`) : undefined;
+    if (background) {
+      if (addAnother) {
+        resetProductForm();
+        setSelectedFiles([]);
+      } else {
+        setOpen(false);
+      }
+    }
+
     try {
       let finalThumbnail = thumbnailUrl;
       const uploadedMap = new Map<string, string>();
 
       if (selectedFiles.length > 0) {
-        setUploading(true);
+        if (!background) setUploading(true);
         const supabase = createClient();
 
         for (const item of selectedFiles) {
@@ -1143,14 +1165,26 @@ export default function ProductsAdminPage() {
         ),
       );
 
+      // Nếu bỏ trống mô tả ngắn / mô tả chi tiết → tự tạo mô tả cơ bản từ thông số máy
+      const autoDescInput = {
+        name,
+        brandName: brandId ? brandMap.get(brandId) : null,
+        categoryName: categoryId ? categoryMap.get(categoryId) : null,
+        specs: specValues,
+        templateFields,
+        giftNames: selectedGifts.map((g) => g.name),
+      };
+      const finalShortDesc = shortDesc.trim() || buildAutoShortDescription(autoDescInput) || null;
+      const finalDescription = description.trim() || buildAutoDescriptionHtml(autoDescInput) || null;
+
       const productPayload = {
         name,
         slug,
         status,
         brand_id: brandId || null,
         category_id: categoryId || null,
-        short_description: shortDesc || null,
-        description: description || null,
+        short_description: finalShortDesc,
+        description: finalDescription,
         thumbnail_url: finalThumbnail || null,
         images: galleryImages.length > 0 ? galleryImages : null,
         tags: tagsInput ? tagsInput.split(",").map((t) => t.trim()).filter(Boolean) : null,
@@ -1163,7 +1197,6 @@ export default function ProductsAdminPage() {
         toast.success("Đã cập nhật sản phẩm thành công");
       } else {
         savedProduct = await createProduct.mutateAsync(productPayload);
-        toast.success("Đã tạo sản phẩm thành công");
       }
 
       // Nếu user KHÔNG thêm variant thủ công nhưng có nhập Giá nhanh,
@@ -1263,24 +1296,26 @@ export default function ProductsAdminPage() {
         }
       }
 
-      // Dọn preview URLs trước
+      // Dọn preview URLs
       for (const item of selectedFiles) {
         URL.revokeObjectURL(item.localUrl);
       }
-      setSelectedFiles([]);
 
-      if (addAnother) {
-        // Thêm tiếp: reset form nhưng giữ dialog mở + invalidate list để thấy sản phẩm vừa tạo
-        resetProductForm();
+      if (background) {
         productsQuery.refetch();
-        toast.success(`Đã tạo "${savedProduct.name}". Tiếp tục thêm sản phẩm khác...`);
+        toast.success(`Đã tạo "${savedProduct.name}" thành công`, { id: bgToastId });
       } else {
+        setSelectedFiles([]);
         setOpen(false);
       }
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      if (background) {
+        toast.error(`Lỗi tạo "${name}": ${getErrorMessage(err)}`, { id: bgToastId, duration: 10000 });
+      } else {
+        toast.error(getErrorMessage(err));
+      }
     } finally {
-      setUploading(false);
+      if (!background) setUploading(false);
     }
   };
 
@@ -1373,6 +1408,7 @@ export default function ProductsAdminPage() {
             categoryOptions={filteredCategoryOptions}
             totalLabel={productsQuery.data?.total.toLocaleString("vi-VN")}
             filteredLabel={activeProducts.length > 0 ? activeProducts.length.toLocaleString("vi-VN") : undefined}
+            isSearching={productsQuery.isFetching}
           />
 
           {/* Active filter chips */}
@@ -1388,9 +1424,9 @@ export default function ProductsAdminPage() {
           {viewMode === "grid" ? (
             <>
             {/* ===== Grid view (áp dụng cho cả desktop & mobile) ===== */}
-            <div>
+            <div className="relative">
               {sortedProducts.length === 0 ? (
-                productsQuery.isLoading ? (
+                productsQuery.isLoading || productsQuery.isFetching ? (
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                     {Array.from({ length: 10 }).map((_, i) => (
                       <ProductCardSkeleton key={i} />
@@ -1405,7 +1441,11 @@ export default function ProductsAdminPage() {
                   </div>
                 )
               ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                <div
+                  className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 transition-opacity duration-200 ${
+                    productsQuery.isFetching ? "pointer-events-none opacity-55" : "opacity-100"
+                  }`}
+                >
                   {sortedProducts.map((prod, index) => {
                     const brand = prod.brand_id ? brandMap.get(prod.brand_id) ?? null : null;
                     const category = prod.category_id ? categoryMap.get(prod.category_id) ?? null : null;
@@ -1516,11 +1556,17 @@ export default function ProductsAdminPage() {
                   <TableHead className="w-[92px] text-right">Hành động</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody
+                className={
+                  productsQuery.isFetching && sortedProducts.length > 0
+                    ? "pointer-events-none opacity-55 transition-opacity duration-200"
+                    : "transition-opacity duration-200"
+                }
+              >
                 {sortedProducts.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={10} className="text-center text-muted-foreground py-12">
-                      {productsQuery.isLoading ? (
+                      {productsQuery.isLoading || productsQuery.isFetching ? (
                         <div className="flex items-center justify-center gap-2 text-sm">
                           <span className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]" />
                           <span className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]" />
@@ -2119,16 +2165,44 @@ export default function ProductsAdminPage() {
                     </>
                   ) : (
                     <div className="min-h-[160px] sm:min-h-[260px] rounded-md border border-dashed bg-muted/20 px-4 py-3 text-xs text-muted-foreground flex flex-col items-center justify-center gap-2 text-center">
-                      <span>Chưa có nội dung mô tả.</span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => setDescriptionTab("edit")}
-                      >
-                        <Pencil className="mr-1 h-3 w-3" /> Bắt đầu soạn mô tả
-                      </Button>
+                      <span>Chưa có nội dung mô tả. Nếu để trống, hệ thống sẽ tự tạo mô tả cơ bản từ thông số máy khi lưu.</span>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 px-2.5 text-xs"
+                          onClick={() => {
+                            if (!name.trim()) {
+                              toast.error("Vui lòng nhập tên sản phẩm trước");
+                              return;
+                            }
+                            const autoInput = {
+                              name,
+                              brandName: brandId ? brandMap.get(brandId) : null,
+                              categoryName: categoryId ? categoryMap.get(categoryId) : null,
+                              specs: specValues,
+                              templateFields,
+                              giftNames: selectedGifts.map((g) => g.name),
+                            };
+                            if (!shortDesc.trim()) {
+                              setShortDesc(buildAutoShortDescription(autoInput));
+                            }
+                            setDescription(buildAutoDescriptionHtml(autoInput));
+                          }}
+                        >
+                          <Sparkles className="mr-1 h-3 w-3" /> Tạo từ thông số
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => setDescriptionTab("edit")}
+                        >
+                          <Pencil className="mr-1 h-3 w-3" /> Bắt đầu soạn mô tả
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2485,13 +2559,13 @@ export default function ProductsAdminPage() {
               <Button
                 variant="secondary"
                 onClick={() => void handleSave(true)}
-                disabled={createProduct.isPending || uploading}
+                disabled={uploading}
                 className="w-full sm:w-auto"
               >
                 <Plus className="mr-2 h-4 w-4" /> Lưu &amp; thêm tiếp
               </Button>
             )}
-            <Button onClick={() => void handleSave(false)} disabled={createProduct.isPending || updateProduct.isPending || uploading} className="w-full sm:w-auto">
+            <Button onClick={() => void handleSave(false)} disabled={updateProduct.isPending || uploading} className="w-full sm:w-auto">
               <Save className="mr-2 h-4 w-4" /> {editingProduct ? "Lưu thay đổi" : "Tạo sản phẩm"}
             </Button>
           </DialogFooter>

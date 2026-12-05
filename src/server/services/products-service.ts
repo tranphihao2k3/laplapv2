@@ -135,8 +135,16 @@ export const productsService = {
         : db.from("products").select(cols);
 
       if (query.search) {
-        const term = query.search.replace(/[%_]/g, "");
-        q = q.or(`name.ilike.%${term}%,slug.ilike.%${term}%,short_description.ilike.%${term}%`);
+        // Tách từng từ: mỗi từ phải khớp %từ% ở name/slug/short_description (AND giữa các từ)
+        const words = query.search
+          .replace(/[%_,()*\\"']/g, " ")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
+        for (const w of words) {
+          const slugW = w.toLowerCase();
+          q = q.or(`name.ilike.%${w}%,slug.ilike.%${slugW}%,short_description.ilike.%${w}%`);
+        }
       }
 
       q = applyFilters(q, query.filters);

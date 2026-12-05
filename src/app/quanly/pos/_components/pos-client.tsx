@@ -749,166 +749,150 @@ function PosClientInner() {
     [lines],
   );
 
+  const cartQtyByVariant = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const l of lines) map[l.variant_id] = (map[l.variant_id] ?? 0) + l.quantity;
+    return map;
+  }, [lines]);
+
   return (
     <PosSessionGate shopId={shopId}>
-      {/* Mobile: cho phép trang cuộn tự nhiên (không khoá chiều cao cứng),
-          nếu khoá h-full thì lưới bên dưới bị bóp và không cuộn được. */}
-      <div className="flex w-full min-w-0 flex-col gap-3 pb-24 lg:h-full lg:pb-0">
-        {/* ============== HEADER ============== */}
-        <header className="flex max-w-full min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card px-2 py-1.5 shadow-sm">
-          <div className="order-1 flex min-w-0 flex-1 items-center gap-1.5 sm:w-[200px] sm:flex-none">
-            <Store className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <OptionsSelect
-              className="h-9 w-full min-w-0"
-              options={shopOptions}
-              value={shopId}
-              onValueChange={setShopId}
-              placeholder="Cửa hàng"
-              disabled={shops.length === 0}
+      {/* Mobile: cuộn tự nhiên; Desktop (lg+): 2 cột độc lập (Kệ sản phẩm trái + Hoá đơn/Thanh toán phải). */}
+      <div className="flex w-full min-w-0 flex-col gap-2.5 pb-24 lg:h-full lg:pb-0">
+        {/* ============== SINGLE COMPACT TOP BAR ============== */}
+        <header className="flex max-w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-2.5 py-1.5 shadow-sm">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="flex min-w-[160px] flex-1 items-center gap-1.5 sm:w-[200px] sm:flex-none">
+              <Store className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <OptionsSelect
+                className="h-8 w-full min-w-0 text-xs"
+                options={shopOptions}
+                value={shopId}
+                onValueChange={setShopId}
+                placeholder="Cửa hàng"
+                disabled={shops.length === 0}
+              />
+            </div>
+            <PosSessionBanner shopId={shopId} />
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <span className="mr-1 hidden items-center gap-1 text-[11px] text-muted-foreground xl:inline-flex">
+              <Kbd>F2</Kbd> tìm · <Kbd>F8</Kbd> giữ · <Kbd>F9</Kbd> thu tiền
+            </span>
+            <RepairTicketPicker onPick={handlePickRepair} />
+            <HoldBillDrawer
+              heldBills={heldBills}
+              onResume={resumeBill}
+              onDelete={deleteHeldBill}
             />
           </div>
-          {/* Ca POS gộp vào header thay vì 1 dải riêng phía trên.
-              Mobile: đứng cạnh ô cửa hàng để header chỉ còn 2 hàng. */}
-          <PosSessionBanner shopId={shopId} />
-          <div className="order-3 min-w-0 flex-1 basis-full sm:order-2 sm:basis-auto">
-            <CustomerPicker
-              value={customer}
-              onChange={(next) => {
-                // Voucher được validate theo khách — đổi khách phải áp lại.
-                if ((next?.id ?? null) !== (customer?.id ?? null)) clearVoucher();
-                setCustomer(next);
-              }}
-            />
-          </div>
+
           {!shopsQuery.isLoading && shops.length === 0 && (
-            <p className="w-full text-xs text-amber-600">Tài khoản chưa được gán cửa hàng nào.</p>
+            <p className="w-full text-xs text-amber-600">
+              Tài khoản chưa được gán cửa hàng nào.
+            </p>
           )}
         </header>
 
-      {/* ============== SEARCH BAR ============== */}
-      {/* Mobile: cho ô tìm kiếm chiếm 1 hàng riêng (wrap) vì nếu để cạnh 2 nút
-          "Sửa chữa"/"Đơn tạm" thì ô input chỉ còn ~180px, thu ngân gõ tên rất khó.
-          Các nút hành động nằm ở hàng riêng bên dưới, tự wrap, chiều cao thống nhất
-          (h-11) để bấm bằng ngón tay dễ. */}
-      <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="flex w-full min-w-0 items-center gap-2 rounded-xl border bg-card px-2 py-1 shadow-sm sm:w-auto sm:flex-1 sm:basis-0">
-          <ScanLine className="ml-1 h-4 w-4 shrink-0 text-primary" />
-          <ProductSearch onPick={addLine} shopId={shopId} />
-        </div>
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-1 sm:justify-end">
-          <RepairTicketPicker onPick={handlePickRepair} />
-          <HoldBillDrawer
-            heldBills={heldBills}
-            onResume={resumeBill}
-            onDelete={deleteHeldBill}
-          />
-        </div>
-      </div>
-
-      {/* PC: dải SP mới nhất — cuộn ngang, không chiếm chỗ giỏ hàng */}
-      <PosQuickPicks shopId={shopId} onPick={addLine} limit={16} />
-
-      {/* ============== BODY: Cart + Totals ============== */}
-      <div className="grid w-full min-w-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
-        {/* ----- CART ----- */}
-        <div className="flex min-w-0 min-h-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
-          {/* Cart header sticky */}
-          <div className="flex items-center justify-between gap-2 border-b bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
-            <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-              <ShoppingCart className="h-4 w-4 shrink-0 text-primary" />
-              <span className="truncate">Hóa đơn</span>
-              <Badge variant="secondary" className="ml-1 shrink-0 font-mono">
-                {lines.length} dòng
-              </Badge>
-              {lowStockCount > 0 && (
-                <Badge variant="destructive" className="ml-1 shrink-0">
-                  <AlertTriangle className="mr-0.5 h-3 w-3" />
-                  {lowStockCount} đạt max
-                </Badge>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              {lines.length > 0 && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={holdBill}
-                    className="h-10 px-3 text-xs sm:h-8"
-                  >
-                    <Pause className="mr-1 h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Giữ đơn</span>
-                    <span className="sm:hidden">Giữ</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={clearCart}
-                    className="h-10 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive sm:h-8"
-                  >
-                    <Trash2 className="mr-1 h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Xoá tất cả</span>
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Cart items — mobile: giới hạn chiều cao để khối "Tổng cộng / Thanh toán"
-              vẫn nằm trong tầm nhìn, không phải cuộn qua cả danh sách. */}
-          <div className="max-h-[55vh] w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto sm:max-h-none lg:max-h-none">
-            {lines.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-                  <ShoppingCart className="h-8 w-8 text-muted-foreground" />
-                </div>
-                <div className="space-y-1">
-                  <p className="font-medium text-foreground">Giỏ hàng đang trống</p>
-                  <p className="text-sm text-muted-foreground">
-                    Quét mã vạch hoặc tìm sản phẩm phía trên để thêm vào.
-                  </p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Phím tắt: <Kbd>F2</Kbd> tìm · <Kbd>F8</Kbd> giữ đơn · <Kbd>F9</Kbd> thanh toán
-                  </p>
-                </div>
+        {/* ============== 2-COLUMN SPLIT WORKSPACE ============== */}
+        <div className="grid w-full min-w-0 flex-1 gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_410px] xl:grid-cols-[minmax(0,1fr)_440px]">
+          {/* ----- LEFT: TÌM KIẾM + KỆ SẢN PHẨM ----- */}
+          <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm lg:min-h-0">
+            <div className="flex items-center gap-2 border-b bg-card px-3 py-2">
+              <ScanLine className="h-4 w-4 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <ProductSearch onPick={addLine} shopId={shopId} />
               </div>
-            ) : (
-              <div className="divide-y">
-                {lines.map((l) => {
-                  const lineTotal = l.unit_price * l.quantity;
-                  const diff = l.list_price - l.unit_price;
-                  const atMax = l.quantity >= l.stock;
-                  return (
-                    <div
-                      key={l.variant_id}
-                      className="group relative flex w-full min-w-0 items-start gap-2 px-3 py-2.5 transition-colors hover:bg-muted/30 sm:px-4"
-                    >
-                      {/* Thumbnail placeholder */}
-                      <div className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-lg border bg-muted text-muted-foreground sm:flex">
-                        <Receipt className="h-5 w-5" />
-                      </div>
+            </div>
+            <PosQuickPicks
+              shopId={shopId}
+              onPick={addLine}
+              cartQtyByVariant={cartQtyByVariant}
+              limit={40}
+            />
+          </section>
 
-                      {/* Info */}
-                      <div className="min-w-0 flex-1">
+          {/* ----- RIGHT: KHÁCH HÀNG + HOÁ ĐƠN + THANH TOÁN ----- */}
+          <aside className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm lg:min-h-0">
+            {/* Khách hàng gắn trực tiếp đầu hoá đơn */}
+            <div className="border-b bg-muted/20 px-3 py-2">
+              <CustomerPicker
+                value={customer}
+                onChange={(next) => {
+                  // Voucher được validate theo khách — đổi khách phải áp lại.
+                  if ((next?.id ?? null) !== (customer?.id ?? null)) clearVoucher();
+                  setCustomer(next);
+                }}
+              />
+            </div>
+
+            {/* Header hoá đơn */}
+            <div className="flex items-center justify-between gap-2 border-b bg-card px-3 py-2">
+              <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+                <ShoppingCart className="h-4 w-4 shrink-0 text-primary" />
+                <span className="truncate">Hóa đơn</span>
+                <Badge variant="secondary" className="shrink-0 font-mono text-[11px]">
+                  {lines.length} dòng
+                </Badge>
+                {lowStockCount > 0 && (
+                  <Badge variant="destructive" className="shrink-0 text-[10px]">
+                    <AlertTriangle className="mr-0.5 h-3 w-3" />
+                    {lowStockCount} max
+                  </Badge>
+                )}
+              </div>
+              {lines.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={clearCart}
+                  className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash2 className="mr-1 h-3.5 w-3.5" />
+                  Xoá hết
+                </Button>
+              )}
+            </div>
+
+            {/* Danh sách sản phẩm trong hoá đơn (cuộn độc lập) */}
+            <div className="max-h-[45vh] w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] lg:max-h-none">
+              {lines.length === 0 ? (
+                <div className="flex h-full min-h-[180px] flex-col items-center justify-center gap-2.5 p-6 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/70">
+                    <ShoppingCart className="h-6 w-6 text-muted-foreground" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-foreground">Hóa đơn trống</p>
+                    <p className="text-xs text-muted-foreground">
+                      Bấm chọn máy từ kệ bên trái hoặc quét mã vạch để thêm nhanh.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {lines.map((l) => {
+                    const lineTotal = l.unit_price * l.quantity;
+                    const diff = l.list_price - l.unit_price;
+                    const atMax = l.quantity >= l.stock;
+                    return (
+                      <div
+                        key={l.variant_id}
+                        className="group relative flex w-full min-w-0 flex-col gap-2 px-3 py-2.5 transition-colors hover:bg-muted/30"
+                      >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-sm font-semibold">
-                                {l.display_name}
-                              </p>
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                            <p className="line-clamp-2 text-xs font-semibold leading-snug">
+                              {l.display_name}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
                               <span className="font-mono">{l.sku ?? "—"}</span>
-                              <span
-                                className={`flex items-center gap-0.5 ${
-                                  atMax ? "font-semibold text-destructive" : ""
-                                }`}
-                              >
-                                · Tồn: {l.stock}
+                              <span className={atMax ? "font-semibold text-destructive" : ""}>
+                                · Tồn {l.stock}
                               </span>
                               {diff > 0 && (
-                                <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
-                                  Giảm {formatVND(diff)}/cái
+                                <span className="rounded bg-orange-100 px-1 py-px text-[10px] font-semibold text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
+                                  -{formatVND(diff)}
                                 </span>
                               )}
                             </div>
@@ -916,261 +900,245 @@ function PosClientInner() {
                           <button
                             type="button"
                             onClick={() => setQty(l.variant_id, 0)}
-                            className="shrink-0 rounded-md p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive sm:opacity-0 sm:group-hover:opacity-100"
+                            className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                             aria-label="Xoá dòng"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
-                        {/* Price + Qty controls
-                            Mobile: 2 hàng — hàng 1 = đơn giá + bộ tăng/giảm,
-                            hàng 2 = thành tiền (tràn xuống dưới, không ép ngang
-                            làm dòng vỡ/tràn ra ngoài màn hình 360px). */}
-                        <div className="mt-2 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="flex min-w-0 flex-wrap items-center gap-2">
-                            <Label className="hidden text-xs text-muted-foreground sm:block">
-                              Đơn giá
-                            </Label>
+                        {/* Đơn giá + Stepper SL + Thành tiền */}
+                        <div className="flex items-center justify-between gap-2">
+                          <Input
+                            type="text"
+                            inputMode="numeric"
+                            value={
+                              priceDrafts[l.variant_id] !== undefined
+                                ? priceDrafts[l.variant_id]
+                                : numberFormatter.format(l.unit_price)
+                            }
+                            onFocus={() => {
+                              setPriceDrafts((prev) => ({
+                                ...prev,
+                                [l.variant_id]: String(l.unit_price),
+                              }));
+                            }}
+                            onChange={(e) => {
+                              setPriceDrafts((prev) => ({
+                                ...prev,
+                                [l.variant_id]: e.target.value.replace(/\D/g, ""),
+                              }));
+                            }}
+                            onBlur={() => commitUnitPriceDraft(l.variant_id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                commitUnitPriceDraft(l.variant_id);
+                                (e.target as HTMLInputElement).blur();
+                              }
+                            }}
+                            aria-label="Đơn giá"
+                            className="h-8 w-28 text-right text-xs font-medium tabular-nums"
+                          />
+
+                          <div className="flex shrink-0 items-center rounded-lg border bg-background shadow-2xs">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-7 rounded-r-none"
+                              onClick={() => setQty(l.variant_id, l.quantity - 1)}
+                              aria-label="Giảm"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </Button>
+                            <Input
+                              value={l.quantity}
+                              onChange={(e) => {
+                                const n = Number(e.target.value.replace(/\D/g, "")) || 0;
+                                setQty(l.variant_id, n);
+                              }}
+                              className="h-8 w-9 rounded-none border-x-0 px-0 text-center text-xs font-semibold tabular-nums"
+                              inputMode="numeric"
+                              aria-label="Số lượng"
+                            />
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-7 rounded-l-none"
+                              disabled={atMax}
+                              onClick={() => setQty(l.variant_id, l.quantity + 1)}
+                              aria-label="Tăng"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </Button>
+                          </div>
+
+                          <div className="min-w-[84px] truncate text-right text-xs font-bold tabular-nums text-foreground">
+                            {formatVND(lineTotal)}
+                          </div>
+                        </div>
+
+                        {/* Bảo hành gọn 1 dòng */}
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-0.5">
+                            <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600" />
                             <Input
                               type="text"
                               inputMode="numeric"
                               value={
-                                priceDrafts[l.variant_id] !== undefined
-                                  ? priceDrafts[l.variant_id]
-                                  : numberFormatter.format(l.unit_price)
+                                warrantyDrafts[l.variant_id]?.months ??
+                                (l.warranty_months != null ? String(l.warranty_months) : "")
                               }
-                              onFocus={() => {
-                                setPriceDrafts((prev) => ({
-                                  ...prev,
-                                  [l.variant_id]: String(l.unit_price),
-                                }));
-                              }}
                               onChange={(e) => {
-                                setPriceDrafts((prev) => ({
+                                const raw = e.target.value.replace(/\D/g, "");
+                                setWarrantyDrafts((prev) => ({
                                   ...prev,
-                                  [l.variant_id]: e.target.value.replace(/\D/g, ""),
+                                  [l.variant_id]: {
+                                    ...(prev[l.variant_id] ?? { months: "", endDate: "" }),
+                                    months: raw,
+                                  },
                                 }));
                               }}
-                              onBlur={() => commitUnitPriceDraft(l.variant_id)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  commitUnitPriceDraft(l.variant_id);
-                                  (e.target as HTMLInputElement).blur();
-                                }
+                              onBlur={() => {
+                                const raw = (warrantyDrafts[l.variant_id]?.months ?? "").trim();
+                                const n = /^\d+$/.test(raw) ? Number(raw) : null;
+                                setLines((prev) =>
+                                  prev.map((x) =>
+                                    x.variant_id === l.variant_id
+                                      ? { ...x, warranty_months: n && n > 0 ? n : null }
+                                      : x,
+                                  ),
+                                );
                               }}
-                              className="h-10 w-full min-w-0 flex-1 text-right text-sm font-medium tabular-nums sm:h-8 sm:w-28 sm:flex-none"
+                              placeholder="BH (th)"
+                              className="h-6 w-12 border-0 bg-transparent p-0 text-right text-[11px] font-medium tabular-nums focus-visible:ring-0 focus-visible:ring-offset-0"
                             />
-                            {diff > 0 && (
-                              <span className="hidden text-xs text-muted-foreground line-through sm:inline tabular-nums">
-                                {formatVND(l.list_price)}
-                              </span>
-                            )}
                           </div>
-                          <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-end">
-                            <div className="flex shrink-0 items-center rounded-lg border bg-card shadow-sm">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-10 w-10 rounded-r-none sm:h-8 sm:w-8"
-                                onClick={() => setQty(l.variant_id, l.quantity - 1)}
-                                aria-label="Giảm"
-                              >
-                                <Minus className="h-3.5 w-3.5" />
-                              </Button>
-                              <Input
-                                value={l.quantity}
-                                onChange={(e) => {
-                                  const n = Number(e.target.value.replace(/\D/g, "")) || 0;
-                                  setQty(l.variant_id, n);
-                                }}
-                                className="h-10 w-12 rounded-none border-x-0 text-center text-sm font-semibold tabular-nums sm:h-8"
-                                inputMode="numeric"
-                                aria-label="Số lượng"
-                              />
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-10 w-10 rounded-l-none sm:h-8 sm:w-8"
-                                disabled={atMax}
-                                onClick={() => setQty(l.variant_id, l.quantity + 1)}
-                                aria-label="Tăng"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                            <div className="min-w-0 flex-1 truncate text-right text-sm font-bold tabular-nums text-foreground sm:flex-none sm:min-w-[90px]">
-                              {formatVND(lineTotal)}
-                            </div>
-                            {/* Bảo hành — ô nhập số tháng + chọn ngày hết hạn */}
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                              <div className="flex items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-0.5">
-                                <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600" />
-                                <Input
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={
-                                    warrantyDrafts[l.variant_id]?.months ??
-                                    (l.warranty_months != null ? String(l.warranty_months) : "")
-                                  }
-                                  onChange={(e) => {
-                                    const raw = e.target.value.replace(/\D/g, "");
-                                    setWarrantyDrafts((prev) => ({
-                                      ...prev,
-                                      [l.variant_id]: {
-                                        ...(prev[l.variant_id] ?? { months: "", endDate: "" }),
-                                        months: raw,
-                                      },
-                                    }));
-                                  }}
-                                  onBlur={() => {
-                                    const raw = (warrantyDrafts[l.variant_id]?.months ?? "").trim();
-                                    const n = /^\d+$/.test(raw) ? Number(raw) : null;
-                                    setLines((prev) =>
-                                      prev.map((x) =>
-                                        x.variant_id === l.variant_id
-                                          ? { ...x, warranty_months: n && n > 0 ? n : null }
-                                          : x,
-                                      ),
-                                    );
-                                  }}
-                                  placeholder="tháng"
-                                  className="h-7 w-12 border-0 bg-transparent p-0 text-right text-[11px] font-medium tabular-nums focus-visible:ring-0 focus-visible:ring-offset-0"
-                                />
-                              </div>
-                              <div className="flex items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-0.5">
-                                <Calendar className="h-3 w-3 shrink-0 text-muted-foreground" />
-                                <Input
-                                  type="date"
-                                  value={warrantyDrafts[l.variant_id]?.endDate ?? ""}
-                                  onChange={(e) => {
-                                    setWarrantyDrafts((prev) => ({
-                                      ...prev,
-                                      [l.variant_id]: {
-                                        ...(prev[l.variant_id] ?? { months: "", endDate: "" }),
-                                        endDate: e.target.value,
-                                      },
-                                    }));
-                                    setLines((prev) =>
-                                      prev.map((x) =>
-                                        x.variant_id === l.variant_id
-                                          ? { ...x, warranty_end_date: e.target.value || null }
-                                          : x,
-                                      ),
-                                    );
-                                  }}
-                                  className="h-7 w-24 border-0 bg-transparent p-0 text-[11px] focus-visible:ring-0 focus-visible:ring-offset-0"
-                                />
-                              </div>
-                            </div>
+                          <div className="flex items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-0.5">
+                            <Calendar className="h-3 w-3 shrink-0 text-muted-foreground" />
+                            <Input
+                              type="date"
+                              value={warrantyDrafts[l.variant_id]?.endDate ?? ""}
+                              onChange={(e) => {
+                                setWarrantyDrafts((prev) => ({
+                                  ...prev,
+                                  [l.variant_id]: {
+                                    ...(prev[l.variant_id] ?? { months: "", endDate: "" }),
+                                    endDate: e.target.value,
+                                  },
+                                }));
+                                setLines((prev) =>
+                                  prev.map((x) =>
+                                    x.variant_id === l.variant_id
+                                      ? { ...x, warranty_end_date: e.target.value || null }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                              className="h-6 w-24 border-0 bg-transparent p-0 text-[11px] focus-visible:ring-0 focus-visible:ring-offset-0"
+                            />
                           </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ----- TOTALS PANEL ----- */}
-        <aside className="flex w-full min-w-0 flex-col gap-3">
-          {/* Một card duy nhất: tổng tiền + thanh toán + giữ đơn + ghi chú.
-              Các khối ít dùng (ghi chú, phím tắt) thu gọn để nhường chỗ cho giỏ hàng. */}
-          <div className="max-w-full overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div className="space-y-2 p-3">
-              <Row label="Tạm tính" value={formatVND(subtotal)} />
-              <div className="flex items-center justify-between gap-2">
-                <Label
-                  htmlFor="pos-discount"
-                  className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
-                >
-                  <Tag className="h-3.5 w-3.5" />
-                  Giảm giá
-                </Label>
-                <Input
-                  id="pos-discount"
-                  inputMode="numeric"
-                  value={
-                    discountInput
-                      ? numberFormatter.format(Number(discountInput.replace(/\D/g, "")) || 0)
-                      : ""
-                  }
-                  onChange={(e) => setDiscountInput(e.target.value.replace(/\D/g, ""))}
-                  placeholder="0"
-                  className="h-8 min-w-0 max-w-[140px] flex-1 text-right tabular-nums"
-                />
-              </div>
-              {loyaltyDiscount > 0 && (
-                <Row
-                  label="Điểm thưởng"
-                  value={`-${formatVND(loyaltyDiscount)}`}
-                  accent="text-amber-600 dark:text-amber-400"
-                />
+                    );
+                  })}
+                </div>
               )}
-              <Separator />
-              <div className="flex items-center justify-between gap-2">
-                <span className="shrink-0 text-sm font-semibold">Tổng cộng</span>
-                <span className="min-w-0 truncate text-right text-xl font-extrabold text-primary tabular-nums">
-                  {formatVND(total)}
-                </span>
-              </div>
             </div>
 
-            <div className="space-y-2 border-t bg-muted/20 p-3">
-              <Button
-                size="lg"
-                className="hidden h-12 w-full truncate text-base font-bold shadow-sm lg:flex"
-                disabled={lines.length === 0 || !shopId}
-                onClick={() => setPayOpen(true)}
-              >
-                <Banknote className="mr-2 h-5 w-5 shrink-0" />
-                Thanh toán · {formatVND(total)}
-              </Button>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={lines.length === 0 || !shopId}
-                  onClick={holdBill}
-                  className="h-8 min-w-0 flex-1 gap-1 bg-background px-2 text-xs"
-                >
-                  <Pause className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Giữ đơn</span>
-                  <span className="ml-auto hidden text-[10px] font-normal text-muted-foreground sm:inline">
-                    F8
+            {/* Tổng tiền + nút Thanh toán ghim đáy cột phải */}
+            <div className="shrink-0 border-t bg-muted/20">
+              <div className="space-y-1.5 px-3 py-2.5">
+                <Row label="Tạm tính" value={formatVND(subtotal)} />
+                <div className="flex items-center justify-between gap-2">
+                  <Label
+                    htmlFor="pos-discount"
+                    className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+                  >
+                    <Tag className="h-3.5 w-3.5" />
+                    Giảm giá
+                  </Label>
+                  <Input
+                    id="pos-discount"
+                    inputMode="numeric"
+                    value={
+                      discountInput
+                        ? numberFormatter.format(Number(discountInput.replace(/\D/g, "")) || 0)
+                        : ""
+                    }
+                    onChange={(e) => setDiscountInput(e.target.value.replace(/\D/g, ""))}
+                    placeholder="0"
+                    className="h-8 min-w-0 max-w-[140px] flex-1 bg-background text-right text-xs tabular-nums"
+                  />
+                </div>
+                {loyaltyDiscount > 0 && (
+                  <Row
+                    label="Điểm thưởng"
+                    value={`-${formatVND(loyaltyDiscount)}`}
+                    accent="text-amber-600 dark:text-amber-400"
+                  />
+                )}
+                <Separator />
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="shrink-0 text-sm font-bold">Tổng cộng</span>
+                  <span className="min-w-0 truncate text-right text-2xl font-extrabold text-primary tabular-nums">
+                    {formatVND(total)}
                   </span>
-                </Button>
-                <Button
-                  variant={note ? "secondary" : "outline"}
-                  size="sm"
-                  onClick={() => setShowNote((v) => !v)}
-                  className="h-8 min-w-0 flex-1 gap-1 bg-background px-2 text-xs"
-                  aria-expanded={showNote}
-                >
-                  <StickyNote className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Ghi chú</span>
-                  {note ? (
-                    <Badge variant="secondary" className="ml-auto px-1 text-[9px]">
-                      Có
-                    </Badge>
-                  ) : null}
-                </Button>
+                </div>
               </div>
-              {showNote ? (
-                <Input
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Ghi chú nội bộ (nếu có)"
-                  className="h-9 w-full"
-                  autoFocus
-                />
-              ) : null}
+
+              <div className="space-y-2 border-t bg-card px-3 py-2.5">
+                <Button
+                  size="lg"
+                  className="hidden h-12 w-full truncate text-base font-bold shadow-sm lg:flex"
+                  disabled={lines.length === 0 || !shopId}
+                  onClick={() => setPayOpen(true)}
+                >
+                  <Banknote className="mr-2 h-5 w-5 shrink-0" />
+                  Thanh toán · {formatVND(total)}
+                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={lines.length === 0 || !shopId}
+                    onClick={holdBill}
+                    className="h-8 min-w-0 flex-1 gap-1 bg-background px-2 text-xs"
+                  >
+                    <Pause className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Giữ đơn</span>
+                    <span className="ml-auto hidden text-[10px] font-normal text-muted-foreground sm:inline">
+                      F8
+                    </span>
+                  </Button>
+                  <Button
+                    variant={note ? "secondary" : "outline"}
+                    size="sm"
+                    onClick={() => setShowNote((v) => !v)}
+                    className="h-8 min-w-0 flex-1 gap-1 bg-background px-2 text-xs"
+                    aria-expanded={showNote}
+                  >
+                    <StickyNote className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Ghi chú</span>
+                    {note ? (
+                      <Badge variant="secondary" className="ml-auto px-1 text-[9px]">
+                        Có
+                      </Badge>
+                    ) : null}
+                  </Button>
+                </div>
+                {showNote ? (
+                  <Input
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Ghi chú nội bộ (nếu có)"
+                    className="h-8 w-full text-xs"
+                    autoFocus
+                  />
+                ) : null}
+              </div>
             </div>
-          </div>
-        </aside>
-      </div>
+          </aside>
+        </div>
 
       {/* ============== MOBILE STICKY PAY BAR ==============
           Mobile: nút "Thanh toán" dính đáy màn hình để thu ngân không phải

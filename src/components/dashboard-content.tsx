@@ -542,7 +542,9 @@ function usePeriod(defaultPeriod: Period = 14) {
 }
 
 // ==================== GROUP 1: KPI tổng quan ====================
-function GroupKPI({ data }: { data: DashboardData }) {
+type OverviewData = Pick<DashboardData, "kpi" | "revenue" | "advanced">;
+
+function GroupKPI({ data }: { data: Pick<DashboardData, "kpi" | "advanced"> }) {
   const { kpi, advanced } = data;
   return (
     <section>
@@ -1199,7 +1201,7 @@ function GroupPOS({ data, funnel }: { data: DashboardData["pos"]; funnel: Dashbo
 }
 
 // ==================== COMPARISON: tuần này vs tuần trước ====================
-function ComparisonSection({ data }: { data: DashboardData }) {
+function ComparisonSection({ data }: { data: Pick<DashboardData, "advanced"> }) {
   const { advanced } = data;
   const { thisWeek, prevWeek } = advanced.weeklyCompare;
   const items = [
@@ -1329,18 +1331,81 @@ function CollapsibleSection({
   );
 }
 
-export function DashboardContent() {
-  const q = useQuery({
-    queryKey: ["dashboard-stats-v3"],
-    queryFn: () => httpGet<DashboardData>("/v1/dashboard/stats"),
+function useDashboardSection<T>(section: string, enabled = true) {
+  return useQuery({
+    queryKey: ["dashboard-stats-v4", section],
+    queryFn: () => httpGet<T>(`/v1/dashboard/stats?section=${section}`),
+    enabled,
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+}
 
-  if (q.isLoading) return <LoadingState />;
+function SectionSkeleton({ cards = 2 }: { cards?: number }) {
+  return (
+    <div className="space-y-4">
+      <Skeleton className="h-6 w-48" />
+      <div className={`grid gap-4 ${cards === 2 ? "lg:grid-cols-2" : "sm:grid-cols-3"}`}>
+        {Array.from({ length: cards }).map((_, i) => (
+          <Skeleton key={i} className="h-60 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LazyProductSection() {
+  const q = useDashboardSection<Pick<DashboardData, "product">>("product");
+  if (q.isLoading) return <SectionSkeleton cards={2} />;
   if (q.error || !q.data) return <ErrorState message={(q.error as Error)?.message ?? ""} />;
+  return <GroupProduct data={q.data.product} />;
+}
 
-  const data = q.data;
+function LazyPaymentSection() {
+  const q = useDashboardSection<Pick<DashboardData, "payment">>("payment");
+  if (q.isLoading) return <SectionSkeleton cards={2} />;
+  if (q.error || !q.data) return <ErrorState message={(q.error as Error)?.message ?? ""} />;
+  return <GroupPayment data={q.data.payment} />;
+}
+
+function LazyInventorySection() {
+  const q = useDashboardSection<Pick<DashboardData, "inventory">>("inventory");
+  if (q.isLoading) return <SectionSkeleton cards={2} />;
+  if (q.error || !q.data) return <ErrorState message={(q.error as Error)?.message ?? ""} />;
+  return <GroupInventory data={q.data.inventory} />;
+}
+
+function LazyCustomerSection({ funnel }: { funnel: DashboardData["advanced"]["funnel"] }) {
+  const q = useDashboardSection<Pick<DashboardData, "customer">>("customer");
+  if (q.isLoading) return <SectionSkeleton cards={2} />;
+  if (q.error || !q.data) return <ErrorState message={(q.error as Error)?.message ?? ""} />;
+  return <GroupCustomer data={q.data.customer} funnel={funnel} />;
+}
+
+function LazyAfterSaleSection() {
+  const q = useDashboardSection<Pick<DashboardData, "afterSale">>("aftersale");
+  if (q.isLoading) return <SectionSkeleton cards={2} />;
+  if (q.error || !q.data) return <ErrorState message={(q.error as Error)?.message ?? ""} />;
+  return <GroupAfterSale data={q.data.afterSale} />;
+}
+
+function LazyPosSection({ funnel }: { funnel: DashboardData["advanced"]["funnel"] }) {
+  const q = useDashboardSection<Pick<DashboardData, "pos">>("pos");
+  if (q.isLoading) return <SectionSkeleton cards={2} />;
+  if (q.error || !q.data) return <ErrorState message={(q.error as Error)?.message ?? ""} />;
+  return <GroupPOS data={q.data.pos} funnel={funnel} />;
+}
+
+export function DashboardContent() {
+  // Chỉ gọi phần KPI + Doanh thu trước (nhanh nhất); các phần khác tự gọi riêng khi mở/chuyển tab
+  const overviewQ = useDashboardSection<OverviewData>("overview");
+
+  if (overviewQ.isLoading) return <LoadingState />;
+  if (overviewQ.error || !overviewQ.data) {
+    return <ErrorState message={(overviewQ.error as Error)?.message ?? ""} />;
+  }
+
+  const overview = overviewQ.data;
 
   return (
     <UiTooltipProvider delayDuration={150}>
@@ -1360,90 +1425,90 @@ export function DashboardContent() {
       </div>
 
       <TabsContent value="all" className="mt-0 space-y-6 sm:space-y-8">
-        {/* Nhóm cốt lõi luôn hiển thị */}
-        <GroupKPI data={data} />
-        <GroupRevenue data={data.revenue} />
-        <GroupProduct data={data.product} />
+        {/* Nhóm cốt lõi: KPI + Doanh thu (đã sẵn), Sản phẩm load riêng song song */}
+        <GroupKPI data={overview} />
+        <GroupRevenue data={overview.revenue} />
+        <LazyProductSection />
 
-        {/* Các nhóm ít xem hơn — thu gọn mặc định, bấm để mở */}
+        {/* Các nhóm thu gọn mặc định — CHỈ gọi API khi admin bấm mở */}
         <div className="space-y-3">
           <CollapsibleSection
             title="So sánh tuần & Trạng thái đơn theo ngày"
             subtitle="Tuần này vs tuần trước, phân bổ trạng thái đơn 7 ngày"
           >
-            <ComparisonSection data={data} />
-            <StatusByDayChart data={data.advanced.statusByDay} />
+            <ComparisonSection data={overview} />
+            <StatusByDayChart data={overview.advanced.statusByDay} />
           </CollapsibleSection>
 
           <CollapsibleSection
             title="Thanh toán & Kênh bán hàng"
             subtitle="Tiền mặt / chuyển khoản / thẻ, POS vs Online"
           >
-            <GroupPayment data={data.payment} />
+            <LazyPaymentSection />
           </CollapsibleSection>
 
           <CollapsibleSection
             title="Kho vận & Nhập xuất (14 ngày)"
             subtitle="Dòng chảy kho, giá trị nhập hàng"
           >
-            <GroupInventory data={data.inventory} />
+            <LazyInventorySection />
           </CollapsibleSection>
 
           <CollapsibleSection
             title="Khách hàng & Hạng thành viên"
             subtitle="Phân bổ hạng, Top VIP, phễu chuyển đổi đơn"
           >
-            <GroupCustomer data={data.customer} funnel={data.advanced.funnel} />
+            <LazyCustomerSection funnel={overview.advanced.funnel} />
           </CollapsibleSection>
 
           <CollapsibleSection
             title="Hậu mãi (Sửa chữa · Bảo hành · Thu cũ)"
             subtitle="Thời gian sửa TB, trạng thái phiếu sửa, bảo hành & thu cũ"
           >
-            <GroupAfterSale data={data.afterSale} />
+            <LazyAfterSaleSection />
           </CollapsibleSection>
 
           <CollapsibleSection
             title="Ca bán & Doanh thu nhân viên"
             subtitle="Ca POS đang mở, top doanh thu theo nhân viên"
           >
-            <GroupPOS data={data.pos} funnel={data.advanced.funnel} />
+            <LazyPosSection funnel={overview.advanced.funnel} />
           </CollapsibleSection>
         </div>
       </TabsContent>
 
       <TabsContent value="kpi" className="mt-0 space-y-6">
-        <GroupKPI data={data} />
-        <ComparisonSection data={data} />
-        <StatusByDayChart data={data.advanced.statusByDay} />
+        <GroupKPI data={overview} />
+        <ComparisonSection data={overview} />
+        <StatusByDayChart data={overview.advanced.statusByDay} />
       </TabsContent>
 
       <TabsContent value="revenue" className="mt-0 space-y-6">
-        <GroupRevenue data={data.revenue} />
+        <GroupRevenue data={overview.revenue} />
       </TabsContent>
 
       <TabsContent value="payment" className="mt-0">
-        <GroupPayment data={data.payment} />
+        <LazyPaymentSection />
       </TabsContent>
 
       <TabsContent value="product" className="mt-0">
-        <GroupProduct data={data.product} />
+        <LazyProductSection />
       </TabsContent>
 
       <TabsContent value="inventory" className="mt-0">
-        <GroupInventory data={data.inventory} />
+        <LazyInventorySection />
       </TabsContent>
 
       <TabsContent value="customer" className="mt-0">
-        <GroupCustomer data={data.customer} funnel={data.advanced.funnel} />
+        <LazyCustomerSection funnel={overview.advanced.funnel} />
       </TabsContent>
 
       <TabsContent value="aftersale" className="mt-0">
-        <GroupAfterSale data={data.afterSale} />
+        <LazyAfterSaleSection />
       </TabsContent>
 
       <TabsContent value="pos" className="mt-0">
-        <GroupPOS data={data.pos} funnel={data.advanced.funnel} />
+        <LazyPosSection funnel={overview.advanced.funnel} />
       </TabsContent>
     </Tabs>
     </UiTooltipProvider>

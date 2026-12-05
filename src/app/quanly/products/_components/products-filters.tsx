@@ -6,6 +6,7 @@ import {
   X,
   ChevronDown,
   Search,
+  Loader2,
   CheckCircle2,
   Archive,
   FileEdit,
@@ -51,6 +52,8 @@ type Props = {
   categoryOptions: SelectOption[];
   totalLabel?: string;
   filteredLabel?: string;
+  /** Hiển thị hiệu ứng loading khi đang tìm kiếm / lọc danh sách */
+  isSearching?: boolean;
 };
 
 const STATUS_OPTIONS = [
@@ -73,6 +76,7 @@ export function ProductFilters({
   categoryOptions,
   totalLabel,
   filteredLabel,
+  isSearching = false,
 }: Props) {
   const [open, setOpen] = useState(true);
 
@@ -99,7 +103,23 @@ export function ProductFilters({
   const update = (patch: Partial<ProductFilterValue>) => onChange({ ...value, ...patch });
 
   return (
-    <div className="relative z-30 rounded-lg border bg-card shadow-sm">
+    <div className="relative z-30 overflow-hidden rounded-lg border bg-card shadow-sm">
+      {/* Thanh tiến trình chạy mượt phía trên khi đang tìm kiếm / lọc */}
+      {isSearching && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-primary/15"
+        >
+          <div className="h-full w-1/3 animate-[slideProgress_1s_ease-in-out_infinite] rounded-full bg-primary" />
+          <style>{`
+            @keyframes slideProgress {
+              0% { transform: translateX(-100%); }
+              100% { transform: translateX(400%); }
+            }
+          `}</style>
+        </div>
+      )}
+
       {/* Header bar — luôn hiện */}
       <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">
         <div className="flex h-8 items-center gap-1.5 rounded-md bg-primary/10 px-2 text-xs font-semibold text-primary">
@@ -109,15 +129,39 @@ export function ProductFilters({
 
         {/* Search — luôn hiện ở header */}
         <div className="relative min-w-0 flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          {isSearching ? (
+            <Loader2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
+          ) : (
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          )}
           <Input
             value={value.search}
             onChange={(e) => update({ search: e.target.value })}
             placeholder="Tìm tên, slug, mô tả..."
-            className="h-9 pl-8 text-sm"
+            className={cn(
+              "h-9 pl-8 text-sm transition-colors",
+              value.search ? "pr-8" : "",
+              isSearching && "border-primary/50",
+            )}
             aria-label="Tìm kiếm sản phẩm"
           />
+          {value.search ? (
+            <button
+              type="button"
+              onClick={() => update({ search: "" })}
+              aria-label="Xoá từ khoá tìm kiếm"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
         </div>
+
+        {isSearching && (
+          <span className="hidden items-center gap-1.5 text-xs font-medium text-primary sm:inline-flex">
+            Đang tìm...
+          </span>
+        )}
 
         <Button
           variant="ghost"

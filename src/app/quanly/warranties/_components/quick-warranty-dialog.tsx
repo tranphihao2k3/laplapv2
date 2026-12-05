@@ -70,6 +70,13 @@ import {
   QUICK_BULK_TEMPLATE_HEADER,
   todayIso,
 } from "@/lib/warranties/quick-warranty";
+import {
+  buildRepairStatTag,
+  REPAIR_GROUPS,
+  REPAIR_PRESETS,
+  type RepairGroupId,
+  type RepairPreset,
+} from "@/lib/warranties/repair-presets";
 
 type WarrantyType = "sold" | "repair" | "extension";
 
@@ -200,6 +207,8 @@ export function QuickWarrantyDialog({ open, onOpenChange, onCreated }: Props) {
   const [endDate, setEndDate] = useState("");
   const [endDateTouched, setEndDateTouched] = useState(false);
   const [repairTicketId, setRepairTicketId] = useState("");
+  const [selectedRepairIds, setSelectedRepairIds] = useState<string[]>([]);
+  const [activeRepairGroup, setActiveRepairGroup] = useState<RepairGroupId>("software");
   const [note, setNote] = useState("");
   /** Giá bán / phí (chuỗi hiển thị) — có giá → tạo đơn + điểm + doanh thu. */
   const [saleAmountInput, setSaleAmountInput] = useState("");
@@ -245,6 +254,8 @@ export function QuickWarrantyDialog({ open, onOpenChange, onCreated }: Props) {
       setEndDate("");
       setEndDateTouched(false);
       setRepairTicketId("");
+      setSelectedRepairIds([]);
+      setActiveRepairGroup("software");
       setNote("");
       setShowAdvanced(false);
       setBulkText("");
@@ -270,7 +281,10 @@ export function QuickWarrantyDialog({ open, onOpenChange, onCreated }: Props) {
   function applyType(type: WarrantyType) {
     setWarrantyType(type);
     setErrors({});
-    if (type !== "repair") setRepairTicketId("");
+    if (type !== "repair") {
+      setRepairTicketId("");
+      setSelectedRepairIds([]);
+    }
     if (!monthsTouched.current) {
       const next = defaultMonthsForType(type, defaultMonths);
       setMonths(next);
@@ -298,6 +312,58 @@ export function QuickWarrantyDialog({ open, onOpenChange, onCreated }: Props) {
     setMonths(next);
     monthsTouched.current = true;
   }, [startDate, endDate, endDateTouched]);
+
+  function toggleRepairPreset(preset: RepairPreset) {
+    const prevSelected = selectedRepairIds;
+    const exists = prevSelected.includes(preset.id);
+    const nextIds = exists
+      ? prevSelected.filter((id) => id !== preset.id)
+      : [...prevSelected, preset.id];
+    setSelectedRepairIds(nextIds);
+
+    // Giữ lại tên máy nếu admin đã gõ sau dấu " — " (hoặc đã gõ sẵn trước khi chọn bệnh)
+    const prevLabels = prevSelected
+      .map((id) => REPAIR_PRESETS.find((p) => p.id === id)?.label)
+      .filter((l): l is string => Boolean(l));
+    const prevPrefix = prevLabels.join(" + ");
+
+    let machineSuffix = "";
+    const trimmed = deviceName.trim();
+    if (trimmed) {
+      if (prevPrefix && trimmed === prevPrefix) {
+        machineSuffix = "";
+      } else if (prevPrefix && trimmed.startsWith(`${prevPrefix} — `)) {
+        machineSuffix = trimmed.slice(prevPrefix.length + 3).trim();
+      } else if (prevPrefix && trimmed.startsWith(`${prevPrefix} - `)) {
+        machineSuffix = trimmed.slice(prevPrefix.length + 3).trim();
+      } else if (prevSelected.length === 0) {
+        machineSuffix = trimmed;
+      } else {
+        const dashIdx = trimmed.indexOf(" — ");
+        machineSuffix = dashIdx >= 0 ? trimmed.slice(dashIdx + 3).trim() : "";
+      }
+    }
+
+    const nextPresets = nextIds
+      .map((id) => REPAIR_PRESETS.find((p) => p.id === id))
+      .filter((p): p is RepairPreset => Boolean(p));
+    const nextPrefix = nextPresets.map((p) => p.label).join(" + ");
+
+    if (nextPrefix && machineSuffix) {
+      setDeviceName(`${nextPrefix} — ${machineSuffix}`);
+    } else {
+      setDeviceName(nextPrefix || machineSuffix);
+    }
+
+    if (!monthsTouched.current) {
+      const suggested =
+        nextPresets.length > 0
+          ? Math.max(...nextPresets.map((p) => p.defaultMonths))
+          : defaultMonthsForType("repair", defaultMonths);
+      setMonths(suggested);
+      setEndDateTouched(false);
+    }
+  }
 
   function handleLinkedVariant(v: LinkableVariant | null) {
     setProductVariantId(v?.variant_id ?? "");
@@ -369,6 +435,12 @@ export function QuickWarrantyDialog({ open, onOpenChange, onCreated }: Props) {
 
     setSubmitting(true);
     try {
+      const statTag =
+        warrantyType === "repair" && selectedRepairIds.length > 0
+          ? buildRepairStatTag(selectedRepairIds)
+          : "";
+      const finalNote = [statTag, note.trim()].filter(Boolean).join("\n") || null;
+
       const body = {
         warranty_type: warrantyType,
         customer: {
@@ -385,7 +457,7 @@ export function QuickWarrantyDialog({ open, onOpenChange, onCreated }: Props) {
         warranty_months: months,
         end_date: endDate || null,
         status: "active",
-        note: note.trim() || null,
+        note: finalNote,
         repair_ticket_id: warrantyType === "repair" ? repairTicketId || null : null,
         sale_amount: saleAmount,
         payment_method: paymentMethod,
@@ -564,6 +636,90 @@ export function QuickWarrantyDialog({ open, onOpenChange, onCreated }: Props) {
                 />
                 <p className="text-[11px] text-muted-foreground">
                   Tự điền tên máy, giá và số tháng BH · có giá sẽ tạo đơn và trừ tồn như POS.
+                </p>
+              </div>
+            ) : null}
+
+            {warrantyType === "repair" ? (
+              <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold">
+                    Chọn nhanh bệnh / dịch vụ sửa chữa
+                  </Label>
+                  {selectedRepairIds.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRepairIds([]);
+                        setDeviceName("");
+                      }}
+                      className="text-[11px] text-muted-foreground hover:text-destructive underline underline-offset-2"
+                    >
+                      Xoá chọn ({selectedRepairIds.length})
+                    </button>
+                  ) : null}
+                </div>
+
+                {/* 4 nhóm bệnh / dịch vụ */}
+                <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+                  {REPAIR_GROUPS.map((g) => {
+                    const countInGroup = selectedRepairIds.filter(
+                      (id) => REPAIR_PRESETS.find((p) => p.id === id)?.group === g.id,
+                    ).length;
+                    const active = activeRepairGroup === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setActiveRepairGroup(g.id)}
+                        className={cn(
+                          "flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-xs font-medium transition-colors",
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
+                        )}
+                      >
+                        <span className="truncate">{g.label}</span>
+                        {countInGroup > 0 ? (
+                          <span
+                            className={cn(
+                              "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold",
+                              active
+                                ? "bg-primary-foreground/20 text-primary-foreground"
+                                : "bg-primary/15 text-primary",
+                            )}
+                          >
+                            {countInGroup}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Danh sách bệnh trong nhóm đang chọn */}
+                <div className="flex flex-wrap gap-1.5">
+                  {REPAIR_PRESETS.filter((p) => p.group === activeRepairGroup).map((preset) => {
+                    const selected = selectedRepairIds.includes(preset.id);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => toggleRepairPreset(preset)}
+                        className={cn(
+                          "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                          selected
+                            ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                            : "bg-background text-foreground hover:border-primary/50 hover:bg-accent",
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Chọn 1 hoặc nhiều dịch vụ — tự điền nội dung sửa, gợi ý tháng BH và gắn nhãn chuẩn để thống kê.
                 </p>
               </div>
             ) : null}

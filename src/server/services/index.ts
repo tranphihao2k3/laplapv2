@@ -83,13 +83,51 @@ export const specTemplatesService = createCrud({
 
 export { productsService } from "./products-service";
 
-export const productVariantsService = createCrud({
+const baseProductVariantsService = createCrud({
   table: "product_variants",
   searchColumns: ["sku", "barcode", "name"],
   allowedSortColumns: ["sku", "selling_price", "created_at"],
   defaultOrder: { column: "created_at", ascending: false },
   autoStampOrg: false,
 });
+
+export const productVariantsService = {
+  ...baseProductVariantsService,
+  /**
+   * Xoá biến thể an toàn:
+   * - Nếu chưa phát sinh giao dịch (đơn hàng, nhập xuất kho, serial...) → xoá hẳn.
+   * - Nếu dính ràng buộc khoá ngoại (FK 23503, VD `inventory_transactions`, `order_items`)
+   *   → chuyển sang ẩn (`is_active = false`) và đặt tồn kho = 0 để giữ toàn vẹn lịch sử.
+   */
+  async remove(
+    db: Parameters<typeof baseProductVariantsService.remove>[0],
+    id: string,
+  ): Promise<{ id: string; archived?: boolean }> {
+    const { error } = await db.from("product_variants").delete().eq("id", id);
+    if (!error) {
+      return { id, archived: false };
+    }
+
+    const pgErr = error as { code?: string };
+    if (pgErr.code === "23503") {
+      // Soft-delete: tắt active + đưa tồn kho về 0
+      const { error: updateErr } = await db
+        .from("product_variants")
+        .update({ is_active: false })
+        .eq("id", id);
+      if (updateErr) throw updateErr;
+
+      await db
+        .from("stock_levels")
+        .update({ available_qty: 0 })
+        .eq("product_variant_id", id);
+
+      return { id, archived: true };
+    }
+
+    throw error;
+  },
+};
 
 export const serialNumbersService = createCrud({
   table: "serial_numbers",
