@@ -174,6 +174,6 @@ export function useProductFilters(kind: ProductKind) {
       if (!res.ok) throw new Error("Không tải được bộ lọc");
       return res.json();
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }

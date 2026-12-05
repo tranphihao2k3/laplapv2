@@ -38,10 +38,15 @@ export type ProductFilters = {
 
 type ProductRow = { id: string; brand_id: string | null; category_id: string | null; tags: string[] | null };
 type VariantRow = {
+  id: string;
   product_id: string | null;
   selling_price: number | null;
   specs: Record<string, unknown> | null;
   is_active: boolean | null;
+};
+type StockRow = {
+  product_variant_id: string | null;
+  available_qty: number | null;
 };
 type NamedRow = { id: string; name: string };
 // Category row kèm slug + parent để header có thể group "Linh kiện PC" riêng.
@@ -123,18 +128,51 @@ export async function GET(req: NextRequest) {
 
     // Lọc products theo kind (nếu có) trước khi đếm filter — tránh đếm nhầm
     // CPU/RAM vào nhóm "Laptop" khi user đang ở trang linh kiện và ngược lại.
-    const products: ProductRow[] =
-      kind == null
-        ? allProducts
-        : allProducts.filter((p) =>
-            !p.category_id
-              ? kind === "laptop"
-              : kindByCategory.get(p.category_id) === kind,
-          );
+    // Đồng thời loại bỏ quà tặng/combo giống /api/public/products.
+    const productsByKind: ProductRow[] = allProducts.filter((p) => {
+      const tags = p.tags ?? [];
+      if (tags.includes("qua-tang") || tags.includes("combo")) return false;
+      if (kind == null) return true;
+      return !p.category_id ? kind === "laptop" : kindByCategory.get(p.category_id) === kind;
+    });
 
+    if (productsByKind.length === 0) return NextResponse.json(empty);
+
+    const candidateIds = productsByKind.map((p) => p.id);
+
+    const { data: rawVariants } = await supabase
+      .from("product_variants")
+      .select("id,product_id,selling_price,specs,is_active")
+      .in("product_id", candidateIds);
+
+    const allVariants = (rawVariants ?? []) as VariantRow[];
+    const activeVariantIds = allVariants
+      .filter((v) => v.is_active !== false)
+      .map((v) => v.id);
+
+    // Chỉ tính các variant active còn tồn kho (> 0), khớp với /api/public/products.
+    const stockByVariant = new Map<string, number>();
+    if (activeVariantIds.length > 0) {
+      const { data: rawStocks } = await supabase
+        .from("stock_levels")
+        .select("product_variant_id,available_qty")
+        .in("product_variant_id", activeVariantIds);
+      for (const s of (rawStocks ?? []) as StockRow[]) {
+        if (!s.product_variant_id) continue;
+        stockByVariant.set(
+          s.product_variant_id,
+          (stockByVariant.get(s.product_variant_id) ?? 0) + (s.available_qty ?? 0),
+        );
+      }
+    }
+
+    const inStockVariants = allVariants.filter(
+      (v) => v.is_active !== false && v.product_id && (stockByVariant.get(v.id) ?? 0) > 0,
+    );
+    const inStockProductIds = new Set(inStockVariants.map((v) => v.product_id!));
+
+    const products = productsByKind.filter((p) => inStockProductIds.has(p.id));
     if (products.length === 0) return NextResponse.json(empty);
-
-    const ids = products.map((p) => p.id);
 
     const brandCounts = new Map<string, number>();
     const categoryCounts = new Map<string, number>();
@@ -145,10 +183,9 @@ export async function GET(req: NextRequest) {
       for (const slug of keepValidNeedTags(p.tags)) bump(needTagCounts, slug);
     }
 
-    const [{ data: rawVariants }, { data: rawBrands }] = await Promise.all([
-      supabase.from("product_variants").select("product_id,selling_price,specs,is_active").in("product_id", ids),
-      brandCounts.size ? supabase.from("brands").select("id,name").in("id", [...brandCounts.keys()]) : Promise.resolve({ data: [] }),
-    ]);
+    const { data: rawBrands } = brandCounts.size
+      ? await supabase.from("brands").select("id,name").in("id", [...brandCounts.keys()])
+      : { data: [] };
 
     // categories cần lọc theo kind nếu được truyền, ngược lại trả tất cả để mega-menu
     // header vẫn group được "Laptop" / "Linh kiện PC".
@@ -163,7 +200,7 @@ export async function GET(req: NextRequest) {
       ? allCategories
       : categoriesToLoad;
 
-    const variants = (rawVariants ?? []) as VariantRow[];
+    const variants = inStockVariants;
 
     // Đếm cấu hình theo product (mỗi product tính 1 lần / giá trị spec).
     const ramByProduct = new Map<string, Set<string>>();

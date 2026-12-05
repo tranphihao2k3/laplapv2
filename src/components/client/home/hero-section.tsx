@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   ChevronLeft,
@@ -252,6 +252,16 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
   const activeIdx = activeSlide % count;
   const current = slides[activeIdx] ?? slides[0];
 
+  // Dùng timer thay vì onAnimationEnd vì prefers-reduced-motion đặt animation-duration: 0.01ms
+  // sẽ làm onAnimationEnd bắn liên tục gây vòng lặp vô tận.
+  useEffect(() => {
+    if (count <= 1 || paused) return;
+    const id = window.setTimeout(() => {
+      setActiveSlide((p) => (p + 1) % count);
+    }, SLIDE_DURATION_MS);
+    return () => window.clearTimeout(id);
+  }, [activeIdx, count, paused]);
+
   const goTo = (idx: number) => setActiveSlide(((idx % count) + count) % count);
   const handlePrev = () => goTo(activeIdx - 1);
   const handleNext = () => goTo(activeIdx + 1);
@@ -280,77 +290,59 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
       `}</style>
 
       <div className="container">
-        {/* Store strip */}
-        <div className="mb-2.5 flex items-center justify-between text-xs text-slate-600 dark:text-muted-foreground">
-          <div className="inline-flex items-center gap-1.5 font-medium">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-            </span>
-            <MapPin className="h-3.5 w-3.5 text-sky-600" />
-            <span>LapLap Laptop · Cần Thơ · Đang mở cửa</span>
-          </div>
-          <Link
-            href="/contact"
-            className="inline-flex items-center gap-1 font-semibold text-sky-700 transition-colors hover:text-sky-800"
+        {/* Top Bar: Horizontal Category Pill Rail + Store Location Strip */}
+        <div className="mb-3.5 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <nav
+            aria-label="Danh mục laptop"
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]"
           >
-            <span>Đến cửa hàng xem máy</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        {/* Mobile category strip */}
-        <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:hidden">
-          {sidebarCategories.map((cat) => {
-            const Icon = cat.icon;
-            return (
-              <Link
-                key={cat.label}
-                href={cat.href}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-sky-300 hover:text-sky-700"
-              >
-                <Icon className="h-3.5 w-3.5 text-sky-600" />
-                <span>{cat.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[220px_1fr_250px]">
-          {/* ---------------- Col 1: Sidebar ---------------- */}
-          <aside className="hidden flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:border-border dark:bg-card lg:flex">
-            <div className="flex items-center gap-2 bg-gradient-to-r from-[#0b2a52] to-[#0c4a8a] px-3.5 py-2.5 text-white">
-              <Laptop className="h-4 w-4 text-sky-300" />
-              <span className="text-[13px] font-bold tracking-tight">Danh mục laptop</span>
-            </div>
-            <nav className="flex flex-1 flex-col justify-between gap-0.5 p-2">
-              {sidebarCategories.map((cat) => {
-                const Icon = cat.icon;
-                return (
-                  <Link
-                    key={cat.label}
-                    href={cat.href}
-                    className="group flex items-center justify-between rounded-xl px-2 py-1.5 text-[13px] font-medium text-slate-700 transition-colors hover:bg-sky-50 hover:text-sky-700 dark:text-foreground dark:hover:bg-muted"
+            <span className="hidden shrink-0 items-center gap-1.5 pr-1 text-xs font-bold text-slate-500 xl:inline-flex dark:text-muted-foreground">
+              <Laptop className="h-3.5 w-3.5 text-sky-600" />
+              Danh mục:
+            </span>
+            {sidebarCategories.map((cat) => {
+              const Icon = cat.icon;
+              return (
+                <Link
+                  key={cat.label}
+                  href={cat.href}
+                  className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50/70 hover:text-sky-700 dark:border-border dark:bg-card dark:text-foreground"
+                >
+                  <span
+                    className={cn(
+                      "flex h-5 w-5 shrink-0 items-center justify-center rounded-full",
+                      cat.accent,
+                    )}
                   >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <span
-                        className={cn(
-                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-transform group-hover:scale-110",
-                          cat.accent,
-                        )}
-                      >
-                        <Icon className="h-3.5 w-3.5" />
-                      </span>
-                      <span className="truncate">{cat.label}</span>
-                    </span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-600" />
-                  </Link>
-                );
-              })}
-            </nav>
-          </aside>
+                    <Icon className="h-3 w-3" />
+                  </span>
+                  <span>{cat.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
 
-          {/* ---------------- Col 2: Spotlight slider ---------------- */}
+          <div className="flex shrink-0 items-center justify-between gap-3 text-xs text-slate-600 lg:justify-end dark:text-muted-foreground">
+            <div className="inline-flex items-center gap-1.5 font-medium">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              <MapPin className="h-3.5 w-3.5 text-sky-600" />
+              <span>LapLap Laptop · Cần Thơ · Đang mở cửa</span>
+            </div>
+            <Link
+              href="/contact"
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 transition-colors hover:bg-sky-100 hover:text-sky-800"
+            >
+              <span>Đến cửa hàng xem máy</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[1fr_290px]">
+          {/* ---------------- Col 1: Wide Spotlight slider ---------------- */}
           <div
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
@@ -435,19 +427,19 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <Link
                     href={current.href}
-                    className="group/cta inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-300 to-orange-400 px-3.5 py-2 text-xs font-extrabold text-slate-900 shadow-[0_8px_24px_-8px_rgba(251,146,60,0.8)] transition-transform hover:-translate-y-0.5 sm:px-5 sm:py-2.5 sm:text-[13px]"
+                    className="group/cta inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-orange-400 px-5 text-xs font-extrabold text-slate-900 shadow-[0_8px_24px_-8px_rgba(251,146,60,0.8)] transition-transform hover:-translate-y-0.5 sm:text-[13px]"
                   >
                     <span>{current.cta}</span>
-                    <ArrowRight className="h-4 w-4 transition-transform group-hover/cta:translate-x-0.5" />
+                    <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover/cta:translate-x-0.5" />
                   </Link>
                   <Link
                     href={current.installmentHref}
-                    className="hidden items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-white ring-1 ring-white/30 transition-colors hover:bg-white/10 sm:inline-flex"
+                    className="hidden h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold text-white ring-1 ring-white/30 transition-colors hover:bg-white/10 sm:inline-flex"
                   >
-                    <CreditCard className="h-4 w-4" />
+                    <CreditCard className="h-4 w-4 shrink-0" />
                     <span>Trả góp 0%</span>
                   </Link>
                 </div>
@@ -533,7 +525,6 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
                               animation: `heroProgress ${SLIDE_DURATION_MS}ms linear forwards`,
                               animationPlayState: paused ? "paused" : "running",
                             }}
-                            onAnimationEnd={() => setActiveSlide((p) => (p + 1) % count)}
                           />
                         )}
                       </span>
@@ -575,8 +566,8 @@ export function HeroSection({ initialProducts }: { initialProducts?: PublicProdu
             )}
           </div>
 
-          {/* ---------------- Col 3: Promo cards ---------------- */}
-          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-1">
+          {/* ---------------- Col 2: Promo cards ---------------- */}
+          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-1 lg:grid-rows-2">
             <PromoCard
               href="/contact"
               icon={RefreshCw}

@@ -300,12 +300,47 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Giá thấp nhất + specs đã merge (dùng chung với trang /so-sanh).
-    const { minPrice: minPrice_, specs: specsByProduct, firstActiveVariantId } = mergeVariants(variants);
+    // Chỉ xét các variant active còn tồn kho (> 0) khi tính giá, specs, và add-to-cart.
+    const inStockVariants = variants.filter(
+      (v) =>
+        v.is_active !== false &&
+        v.product_id &&
+        (stockByVariant.get(v.id) ?? 0) > 0,
+    );
+
+    // Giá thấp nhất + specs đã merge từ các variant còn hàng.
+    const { minPrice: minPrice_, specs: specsByProduct, firstActiveVariantId } = mergeVariants(inStockVariants);
+
+    // Gom tất cả giá trị CPU / RAM / Ổ cứng từ mọi variant còn hàng của từng product
+    // để lọc chính xác khi 1 product có nhiều cấu hình còn hàng.
+    const cpusByProduct = new Map<string, string[]>();
+    const ramsByProduct = new Map<string, string[]>();
+    const storagesByProduct = new Map<string, string[]>();
+    for (const v of inStockVariants) {
+      if (!v.product_id || !v.specs || typeof v.specs !== "object") continue;
+      const cpuVal = normalizeSpec(v.specs.cpu);
+      if (cpuVal) {
+        const arr = cpusByProduct.get(v.product_id) ?? [];
+        arr.push(cpuVal);
+        cpusByProduct.set(v.product_id, arr);
+      }
+      const ramVal = ramSize(v.specs.ram).toLowerCase();
+      if (ramVal) {
+        const arr = ramsByProduct.get(v.product_id) ?? [];
+        arr.push(ramVal);
+        ramsByProduct.set(v.product_id, arr);
+      }
+      const stVal = storageSize(v.specs.ssd ?? v.specs.storage).toLowerCase();
+      if (stVal) {
+        const arr = storagesByProduct.get(v.product_id) ?? [];
+        arr.push(stVal);
+        storagesByProduct.set(v.product_id, arr);
+      }
+    }
 
     const stockByProduct = new Map<string, number>();
-    for (const v of variants) {
-      if (!v.product_id || v.is_active === false) continue;
+    for (const v of inStockVariants) {
+      if (!v.product_id) continue;
       stockByProduct.set(
         v.product_id,
         (stockByProduct.get(v.product_id) ?? 0) + (stockByVariant.get(v.id) ?? 0),
@@ -313,17 +348,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Chỉ hiển thị sản phẩm có ít nhất 1 variant active còn tồn kho (> 0) với client.
-    const inStockProductIds = new Set(
-      variants
-        .filter(
-          (v) =>
-            v.is_active !== false &&
-            v.product_id &&
-            (stockByVariant.get(v.id) ?? 0) > 0,
-        )
-        .map((v) => v.product_id!)
-        .filter(Boolean),
-    );
+    const inStockProductIds = new Set(inStockVariants.map((v) => v.product_id!).filter(Boolean));
     const inStockProducts = productsByKind.filter((p) => inStockProductIds.has(p.id));
     if (inStockProducts.length === 0) {
       return NextResponse.json({ items: [], total: 0, page, limit, totalPages: 0, kind });
@@ -393,11 +418,28 @@ export async function GET(req: NextRequest) {
     if (maxPrice > 0) items = items.filter((i) => i.price <= maxPrice);
     if (priceBucket) items = items.filter((i) => priceBucketOf(i.price) === priceBucket);
 
-    // RAM: khớp theo dung lượng (filter value từ /filters cũng là dung lượng, vd "16gb").
-    if (ram) items = items.filter((i) => ramSize(i.specs.ram).toLowerCase() === ram);
-    if (cpu) items = items.filter((i) => normalizeSpec(i.specs.cpu).includes(cpu));
-    // Ổ cứng: khớp theo dung lượng, đọc key "ssd" (fallback "storage").
-    if (storage) items = items.filter((i) => storageSize(i.specs.ssd ?? i.specs.storage).toLowerCase() === storage);
+    // RAM: khớp theo dung lượng trên bất kỳ variant còn hàng nào của sản phẩm.
+    if (ram) {
+      items = items.filter((i) => {
+        const list = ramsByProduct.get(i.id);
+        return list ? list.includes(ram) : ramSize(i.specs.ram).toLowerCase() === ram;
+      });
+    }
+    if (cpu) {
+      items = items.filter((i) => {
+        const list = cpusByProduct.get(i.id);
+        return list ? list.some((c) => c.includes(cpu)) : normalizeSpec(i.specs.cpu).includes(cpu);
+      });
+    }
+    // Ổ cứng: khớp theo dung lượng trên bất kỳ variant còn hàng nào.
+    if (storage) {
+      items = items.filter((i) => {
+        const list = storagesByProduct.get(i.id);
+        return list
+          ? list.includes(storage)
+          : storageSize(i.specs.ssd ?? i.specs.storage).toLowerCase() === storage;
+      });
+    }
 
     items.sort((a, b) => {
       // Ưu tiên hàng CÒN tồn kho lên trước, hết hàng xuống cuối (áp cho mọi kiểu sắp xếp).
