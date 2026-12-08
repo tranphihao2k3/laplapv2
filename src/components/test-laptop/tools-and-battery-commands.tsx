@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BatteryCharging, Check, Copy, Download, ExternalLink, Flame, PackageCheck, Terminal } from "lucide-react";
+import { BatteryCharging, Check, Copy, Download, ExternalLink, Flame, PackageCheck, Terminal, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
@@ -49,7 +49,7 @@ export function ToolsAndBatteryCommands() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {/* FurMark */}
           <div className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-200 bg-zinc-50/40 p-4">
             <div className="flex items-start gap-3">
@@ -126,6 +126,29 @@ export function ToolsAndBatteryCommands() {
                 <a href="/scripts/laplap-setup.zip" download="laplap-setup.zip">
                   <Download className="h-3.5 w-3.5" />
                   Tải Tool Setup (.zip)
+                </a>
+              </Button>
+            </div>
+          </div>
+
+          {/* TOOL CỦA HÀO */}
+          <div className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-200 bg-zinc-50/40 p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-600">
+                <Wrench className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-zinc-900">Tool của Hào</h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  Công cụ tiện ích kiểm tra và hỗ trợ cài đặt nhanh trên Windows (.exe, ~4.2 MB).
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild size="sm" className="gap-1.5">
+                <a href="/scripts/tool-cua-hao.exe" download="TOOL CỦA HÀO.exe">
+                  <Download className="h-3.5 w-3.5" />
+                  Tải Tool (.exe)
                 </a>
               </Button>
             </div>
