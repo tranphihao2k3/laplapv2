@@ -58,7 +58,6 @@ const NAV_LINKS = [
   { href: "/", label: "Trang chủ" },
   { href: "/products", label: "Sản phẩm" },
   { href: "/so-sanh", label: "So sánh" },
-  { href: "/pc-builder", label: "Xây PC" },
   { href: "/test-laptop", label: "Test Laptop" },
   { href: "/dich-vu-sua-chua", label: "Dịch vụ sửa chữa" },
   { href: "/tra-cuu-bao-hanh", label: "Tra cứu bảo hành" },
@@ -265,9 +264,6 @@ export function ClientHeader() {
                                 );
                               })}
                             </div>
-                            <Link href="/pc-builder" className="mt-2 flex items-center justify-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
-                              Xây PC ngay →
-                            </Link>
                           </div>
                         </div>
                       </div>

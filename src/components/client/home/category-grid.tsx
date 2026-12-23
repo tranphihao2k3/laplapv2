@@ -183,8 +183,6 @@ export function CategoryGrid() {
               {pcCats.map((cat, i) => (
                 <CategoryCard key={`p-${cat.value}`} cat={cat} index={i} isPc />
               ))}
-              {/* Thẻ PC Builder — nổi bật ở cuối nhóm Linh kiện */}
-              <PcBuilderCard index={pcCats.length} />
             </>
           )}
       </div>

@@ -25,7 +25,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/dich-vu-sua-chua`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
     { url: `${baseUrl}/so-sanh`, lastModified: now, changeFrequency: "weekly", priority: 0.75 },
     { url: `${baseUrl}/tra-gop`, lastModified: now, changeFrequency: "monthly", priority: 0.75 },
-    { url: `${baseUrl}/pc-builder`, lastModified: now, changeFrequency: "weekly", priority: 0.75 },
     { url: `${baseUrl}/tra-cuu-bao-hanh`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${baseUrl}/cau-hoi-thuong-gap`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
     { url: `${baseUrl}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },

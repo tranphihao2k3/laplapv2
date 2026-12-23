@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { PackageX, Laptop, Cpu, ArrowRight, Sparkles } from "lucide-react";
+import { PackageX, Laptop, Cpu, Sparkles } from "lucide-react";
 import { HomeProductCard } from "@/components/client/home/home-product-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -175,25 +174,6 @@ export function ProductListing({ initialData }: { initialData?: ProductListRespo
                 </button>
               );
             })}
-          </div>
-        )}
-
-        {/* Banner nhỏ cho nhóm Linh kiện PC — gợi ý PC Builder. */}
-        {isPc && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/80 bg-gradient-to-r from-sky-50 via-blue-50/80 to-white p-4 shadow-2xs dark:border-sky-900/40 dark:from-sky-950/30 dark:to-card">
-            <div>
-              <p className="text-sm font-bold text-slate-900 dark:text-sky-100">
-                Tự chọn linh kiện để xây dựng cấu hình PC của bạn
-              </p>
-              <p className="text-xs text-slate-600 dark:text-sky-300/80">
-                Hệ thống tự động kiểm tra tương thích mainboard, CPU, RAM, VGA và nguồn...
-              </p>
-            </div>
-            <Button asChild size="sm" className="rounded-xl bg-sky-600 hover:bg-sky-700">
-              <Link href="/pc-builder">
-                Mở PC Builder <ArrowRight className="ml-1 h-3.5 w-3.5" />
-              </Link>
-            </Button>
           </div>
         )}
 

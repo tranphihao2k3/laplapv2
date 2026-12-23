@@ -72,8 +72,8 @@ export default function TestLaptopLayout({
           </div>
         </div>
 
-        {/* Page content — padding-bottom để không bị bottom player che */}
-        <main className="pb-32">{children}</main>
+        {/* Page content */}
+        <main className="pb-12">{children}</main>
       </div>
     </TestLaptopAudioProvider>
   );
